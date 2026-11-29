@@ -38,7 +38,7 @@ const BOX=`<svg class="box" viewBox="0 0 150 130"><rect x="10" y="30" width="130
 function win(title,body){return `<div class="win"><div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>${title}</div><div class="in">${body}</div></div>`}
 const SC={
 s1:(t,s)=>`<div class="big" style="top:250px;font-size:84px;opacity:${ease((t-s)/.3)}">58回<span style="font-size:60px">押されて</span><br><span style="font-size:60px">売れたのは……</span></div>`+(t>s+1.5?`<div class="big" style="top:1150px;font-size:230px;color:#ffe14d;transform:scale(${pop((t-s-1.5)/.5)})">1件。</div>`:''),
-s2:(t,s)=>`<div class="quiz" style="transform:scale(${pop((t-s)/.45)})"><div class="q">Q. はじめて売れたのは<br>始めて<span style="color:#ffe14d">何日目</span>？</div><div class="opt"><div>① 3日目</div><div>② 8日目</div><div>③ 30日目</div></div><div style="text-align:center;margin-top:20px;font-size:30px;color:#29e7ff;font-weight:800">答えは、このあと</div></div>`,
+s2:(t,s)=>`<div class="quiz" style="transform:scale(${pop((t-s)/.45)})"><div class="q">Q. はじめて売れたのは<br>始めて<span style="color:#ffe14d">どのくらい</span>あと？</div><div class="opt"><div>① 3日後</div><div>② 約1週間後</div><div>③ 1か月後</div></div><div style="text-align:center;margin-top:20px;font-size:30px;color:#29e7ff;font-weight:800">答えは、このあと</div></div>`,
 s3:(t,s)=>{let h=`<div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.06) 0 3px,transparent 3px 9px);z-index:5;opacity:${1-ease((t-s-1.5)/.5)}"></div>`;
  h+=`<div class="big" style="top:1180px;font-size:56px;opacity:${ease((t-s)/.3)}">さかのぼること……</div>`;
  if(t>s+.7)h+=`<div class="big" style="top:1270px;font-size:120px;color:#29e7ff;transform:scale(${pop((t-s-.7)/.4)})">11月13日</div><div class="big" style="top:1440px;font-size:46px;opacity:${ease((t-s-1)/.3)}">アフィリエイト 1日目</div>`;return h},
@@ -52,7 +52,7 @@ s4:(t,s)=>{const a=t-s;let b='';
  return win('Threads に投稿（再現）',b)},
 s5:(t,s)=>{const a=t-s;const d=Math.min(7,1+Math.floor(a/0.5));
  return `<div class="panel" style="top:1180px;border:4px solid #3b4a7a"><div style="font-family:'Dela Gothic One';font-size:110px;color:#29e7ff">${d}日目</div><div class="stat" style="margin-top:14px"><div><small>押された回数</small><b>${[0,1,1,2,3,3,4][d-1]}</b></div><div><small>売れた数</small><b>0</b></div></div></div><div class="big" style="top:260px;font-size:64px;opacity:${ease((a-1)/.4)}">なかなか、売れない……</div>`},
-s6:(t,s)=>{const a=t-s;let h=`<div class="panel" style="top:1170px;border:5px solid #ffe14d;box-shadow:0 0 50px rgba(255,225,77,.6)"><div style="font-size:40px;font-weight:800">🔔 1件 売れました</div><div style="font-family:'Dela Gothic One';font-size:96px;color:#ffe14d;transform:scale(${pop(a/.5)})">A. ② 8日目！</div></div>`;
+s6:(t,s)=>{const a=t-s;let h=`<div class="panel" style="top:1170px;border:5px solid #ffe14d;box-shadow:0 0 50px rgba(255,225,77,.6)"><div style="font-size:40px;font-weight:800">🔔 1件 売れました</div><div style="font-family:'Dela Gothic One';font-size:80px;color:#ffe14d;transform:scale(${pop(a/.5)})">A. ② 約1週間後！</div></div>`;
  if(a>1.6)h+=`<div class="big" style="top:250px;font-size:96px;color:#ffe14d;transform:rotate(-4deg) scale(${pop((a-1.6)/.5)})">はじめての1件！</div>`;
  if(a>2.6)h+=`<div class="panel" style="top:1500px;border:3px solid #29e7ff;opacity:${ease((a-2.6)/.3)}"><div style="font-size:40px;font-weight:800;line-height:1.5">売上 <b style="font-size:54px">14,740円</b>　紹介料 <b style="font-size:54px;color:#ffe14d">1,474円</b><br><span style="font-size:28px;color:#9fb2d6">（紹介料は未確定。楽天アフィリエイト）</span></div></div>`;return h},
 s7:(t,s)=>{const a=t-s;const c=Math.round(9+49*ease((a-.6)/3.4));
@@ -73,6 +73,6 @@ window.render=t=>{const S=D.scenes;let c=S[0];for(const x of S)if(t>=x.t0)c=x;
  h+=SC[c.id](t,c.t0);
  const v=D.voices.find(x=>t>=x.t0&&t<x.t0+x.d+.3);
  if(v&&c.id!=='s10')h+=`<div class="who">赤ちゃんのぼる（心の声）</div><div class="sub" style="font-size:${v.text.length>18?34:40}px;opacity:${ease((t-v.t0)/.2)}">${v.text}</div>`;
- h+=`<div class="note">声・映像：AI で作成／画面は再現したイメージ<br>※試しの版：売れた日は仮（11月20日）</div>`;
+ h+=`<div class="note">声・映像：AI で作成／画面は再現したイメージ</div>`;
  document.getElementById('r').innerHTML=h};
 </script></body></html>
