@@ -100,6 +100,18 @@ class LearnTest(unittest.TestCase):
         self.assertIn("これまでの成績から決めたこと", prompt)
         self.assertIn("短い自己紹介 → 固定する", prompt)
 
+    def test_room_entries(self):
+        from datetime import date
+        days = {"2026-10-31": {"threads": 9}, "2026-11-29": {"threads": 3, "youtube": 1},
+                "2026-11-30": {"threads": 1, "checker": 5}}
+        got = L.collect_go({"noborog_go_url": "https://x.example/"}, fetch=lambda url: days)
+        self.assertEqual(got, days)
+        self.assertEqual(L.load(L.GO_FILE, {})["days"], days)
+        s = L.go_summary(days, days=30, today=date(2026, 11, 30))
+        self.assertEqual(list(s), ["checker", "threads", "youtube"])
+        self.assertEqual(s["checker"], {"回数": 5, "割合": "50%"})
+        self.assertEqual(s["youtube"]["割合"], "10%")
+
 
 if __name__ == "__main__":
     unittest.main()
