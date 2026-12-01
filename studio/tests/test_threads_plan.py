@@ -180,6 +180,27 @@ class PreviewTest(unittest.TestCase):
         self.assertNotIn("【楽天市場】", html)
         self.assertEqual(html.count('class="post'), 2)
 
+    def test_page_shows_engage_replies(self):
+        import json
+        import threads_preview as V
+        saved = T.DATA
+        with tempfile.TemporaryDirectory() as tmp:
+            T.DATA = Path(tmp)
+            try:
+                self.assertEqual(V._engage_html(), "")
+                (T.DATA / "threads_engage.json").write_text(json.dumps({"date": "12/01", "items": [
+                    {"url": "https://www.threads.com/@a/post/X", "who": "@a（収納）", "about": "押し入れの片づけ",
+                     "reply": "わかります<b>"},
+                    {"url": "javascript:alert(1)", "who": "@b", "about": "", "reply": "いいですね"}]}, ensure_ascii=False),
+                    encoding="utf-8")
+                page = V.page([], "見本", {})
+            finally:
+                T.DATA = saved
+        self.assertIn("今日の交流", page)
+        self.assertIn('href="https://www.threads.com/@a/post/X"', page)
+        self.assertNotIn("javascript:", page)
+        self.assertIn("わかります&lt;b&gt;", page)
+
 
 
 
