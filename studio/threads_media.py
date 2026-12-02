@@ -238,7 +238,7 @@ def make_ba_image(it, out, before, after, photo):
     # 使う前と後の2枚
     top, ph, pw, gap = y + 22, 400, 465, 30
     for k, (pic, tag, color, ink) in enumerate(((before, "いまは…", (0, 0, 0, 175), FG),
-                                                (after, "使うと（イメージ）", ACCENT, BG))):
+                                                (after, it.get("after_tag") or "使うと（イメージ）", ACCENT, BG))):
         x = 60 + k * (pw + gap)
         tile = fit_cover(pic.convert("RGB"), pw, ph)
         mask = Image.new("L", (pw, ph), 0)
@@ -409,7 +409,7 @@ def after_overlay(it):
     img.alpha_composite(shadow)
     d = ImageDraw.Draw(img, "RGBA")
     f = font(40)
-    tag = "使うと（イメージ）"
+    tag = it.get("after_tag") or "使うと（イメージ）"  # 買い置きの紹介などは「買い足すと（イメージ）」に変えられる
     tw = d.textlength(tag, font=f)
     d.rounded_rectangle((72, 72, 72 + tw + 48, 144), radius=36, fill=ACCENT)
     d.text((96, 84), tag, font=f, fill=BG)
