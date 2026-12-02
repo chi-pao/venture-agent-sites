@@ -223,6 +223,9 @@ def collect_rakuten(page):
       for (const k of ['summary', 'shop', 'order']) {
         const r = await fetch('/api/report/' + k + '?duration=90');
         const t = await r.text(); try { o[k] = JSON.parse(t); } catch (e) { o[k] = null; } }
+      const d = new Date(); d.setDate(0);  // 先月の最後の日
+      const m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      try { o.shop_prev = await (await fetch('/api/report/shop?date=' + m + '&limit=100')).json(); } catch (e) { o.shop_prev = null; }
       return o; }""")
     if not data.get("summary"):
         raise RuntimeError("楽天アフィリエイトにログインしていないようです（py threads_learn.py login）")
@@ -321,9 +324,13 @@ def rakuten_brief(data):
     rows = (data.get("summary") or {}).get("rows", {}).get("data", [])
     recent = [r for r in rows if r["clicks"] or r["sales"]]
     shops = (data.get("shop") or {}).get("rows", [])
+    prev = (data.get("shop_prev") or {}).get("rows", [])
     orders = (data.get("order") or {}).get("rows", [])
     return json.dumps({"取得": data.get("fetched_at", "")[:16], "日ごと（動きのあった日）": recent[-30:],
                        "ショップ別": [{k: s.get(k) for k in ("shop_name", "clicks", "sales", "rewards")} for s in shops[:20]],
+                       "ショップ別の注意": "「ショップ別」は今月の分だけ。先月の分は「先月のショップ別」。リンクを作ったときの確かめのクリックも混ざる",
+                       "先月のショップ別": [{k: s.get(k) for k in ("shop_name", "clicks", "sales")}
+                                    for s in sorted(prev, key=lambda s: -(s.get("clicks") or 0))[:20]],
                        "注文": orders[:20]}, ensure_ascii=False)
 
 
@@ -446,6 +453,12 @@ def main(argv=None):
         return login()
     import threads_plan as P
     cfg = P.load_full_cfg()
+    if cfg.get("threads_cloud") and args.cmd in ("own", "analyze", "all"):
+        try:  # 投稿はクラウドが出すので、先に結果を取り込まないと、出した投稿を見落とす
+            import threads_cloud
+            threads_cloud.pull()
+        except Exception as e:
+            T.log(f"成績：クラウドの投稿結果を取り込めませんでした: {str(e)[:200]}")
     if args.cmd in ("go", "own", "all"):
         try:
             data = collect_go(cfg)

@@ -98,6 +98,14 @@ def _read(path, default):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
 
 
+def pull():
+    """クラウドの投稿の結果を手元に取り込むだけ（クラウドには何も書かない）。成績の分析の前に使う。"""
+    _fresh()
+    merged = merge(T.load_queue(), _read(CLONE / SUB / "threads_queue.json", []))
+    T.save_queue(merged)
+    return merged
+
+
 def sync(upload_token=False, tries=3):
     """クラウドの予約と手元の予約を合わせて、両方に書く。"""
     for i in range(tries):
