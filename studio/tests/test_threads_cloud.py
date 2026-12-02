@@ -2,6 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import threads_cloud as C  # noqa: E402
@@ -44,6 +45,13 @@ class MergeTest(unittest.TestCase):
     def test_no_changed_at_prefers_local(self):
         m = C.merge([item("a", "候補", text="local")], [item("a", "候補", text="cloud")])
         self.assertEqual(m[0]["text"], "local")
+
+    def test_pull_takes_result_and_does_not_push(self):
+        saved, pushed = [], []
+        with mock.patch.object(C, "_fresh"), mock.patch.object(C, "_git", lambda *a, **k: pushed.append(a)),                 mock.patch.object(C, "_read", return_value=[item("a", "投稿済み", "2026-12-01T14:11", ["p1"])]),                 mock.patch.object(C.T, "load_queue", return_value=[item("a", "候補")]),                 mock.patch.object(C.T, "save_queue", saved.append):
+            C.pull()
+        self.assertEqual(saved[0][0]["status"], "投稿済み")
+        self.assertEqual(pushed, [])
 
 
 if __name__ == "__main__":
