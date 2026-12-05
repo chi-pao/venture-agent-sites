@@ -35,26 +35,43 @@ def left_now(items, now):
     return max(0, min(quota - in_slot, DAY_MAX - today))
 
 
-# 2026-12-05 のぼるさん「同一商品の貼り付けが多いのは次から直して」。
-# 同じ日に、同じお店・同じ種類（ワゴン・ヘアキャッチャーなど）を続けない。
-PLAIN = {"大掃除", "掃除用品", "掃除", "お風呂掃除", "収納", "片づけ", "日用品", "寝具",
-         "冬の寝具", "インテリア", "家電", "冬じたく", "買い替え", "洗い替え", "お風呂", "洗面所"}
+# 2026-12-05 のぼるさん「同一商品の貼り付けが多いのは次から直して」
+# 「同じ会社じゃなくても、同じような商品のラインナップが多い」。
+# 商品の種類（ヘアキャッチャー・ワゴン・圧縮袋など）は、2週間に1つまで。お店は同じ日・次の日に続けない。
+KIND_WORDS = [
+    ("排水口", ("ヘアキャッチャー", "ヘアーキャッチャー", "排水口")), ("布団圧縮", ("圧縮",)),
+    ("布団カバー", ("布団カバー",)), ("掛け布団", ("掛け布団", "布団セット")), ("敷きパッド", ("敷きパッド",)),
+    ("シーツ", ("シーツ",)), ("枕カバー", ("枕カバー", "ピローケース")), ("枕", ("枕",)),
+    ("マット", ("マットレス", "ごろ寝マット")), ("毛布", ("毛布", "ブランケット", "ひざ掛け")),
+    ("チェスト", ("チェスト",)), ("ワゴン", ("ワゴン", "一時置き")), ("収納ボックス", ("収納ボックス",)),
+    ("収納ケース", ("収納ケース",)), ("照明", ("シーリングライト", "センサーライト", "ライト")),
+    ("ラグ", ("ラグ",)), ("カーテン", ("カーテン", "ブラインド")), ("スポンジ", ("スポンジ",)), ("ふきん", ("フキン", "ふきん")),
+    ("布団干し", ("布団干し",)), ("物干し", ("物干し",)), ("ごみ箱", ("ごみ箱", "ゴミ箱")), ("タオル", ("タオル",)),
+    ("暖房", ("ヒーター", "ホットカーペット")), ("ハンガー", ("ハンガー",)), ("突っ張り棒", ("突っ張り",)),
+]
 
 
-def kinds(it):
-    tags = set(re.findall(r"#(\S+)", it.get("text", ""))) - PLAIN
-    return tags | {"店:" + it["itemcode"].split(":")[0]}
+def kind(it):
+    if it.get("kind"):
+        return it["kind"]
+    name = it.get("name", "")
+    return next((k for k, words in KIND_WORDS if any(w in name for w in words)), name[:10])
 
 
 def pick(wait, items, now):
-    """番号の小さい順。ただし今日・きのう載せた物と、お店か種類が同じ物は後回し。"""
-    days = {now.strftime("%m/%d"), (now - timedelta(days=1)).strftime("%m/%d")}
-    used = set()
+    """番号の小さい順。ただし、2週間以内に載せた物と種類が同じ物、今日・きのうと同じお店の物は後回し。"""
+    near = {now.strftime("%m/%d"), (now - timedelta(days=1)).strftime("%m/%d")}
+    weeks = {(now - timedelta(days=d)).strftime("%m/%d") for d in range(14)}
+    kinds, shops = set(), set()
     for it in items:
-        if any(d in days for d, _ in POSTED.findall(it.get("why", ""))):
-            used |= kinds(it)
+        days = {d for d, _ in POSTED.findall(it.get("why", ""))}
+        if days & weeks:
+            kinds.add(kind(it))
+        if days & near:
+            shops.add(it["itemcode"].split(":")[0])
     order = sorted(wait, key=lambda i: int(i["no"][1:]))
-    return next((i for i in order if not kinds(i) & used), order[0])
+    ok = lambda i: kind(i) not in kinds and i["itemcode"].split(":")[0] not in shops
+    return next((i for i in order if ok(i)), order[0])
 
 
 def git(*a, check=True):
