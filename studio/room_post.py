@@ -4,6 +4,9 @@ py C:/claudecode/venture-agent-sites/studio/room_post.py next   今の回で次�
 py C:/claudecode/venture-agent-sites/studio/room_post.py done   next で出した1個を「掲載済み」にして保存・送信
 py C:/claudecode/venture-agent-sites/studio/room_post.py skip   next で出した1個を、載せずに外す（すでにコレ！・商品ちがい・売り切れ）
 
+py C:/claudecode/venture-agent-sites/studio/room_post.py ok M73 M74 …  のぼるさんが選んだ番号を「選んだ」にする（載せるのは選んだ物だけ）
+
+2026-12-05 から：候補を20個そろえ、のぼるさんが選んだ物だけを1日10個まで載せる。
 ROOM の画面の操作はしない。候補ファイルの読み書きと、cloud-sync への保存だけ。
 """
 import json
@@ -47,7 +50,8 @@ KIND_WORDS = [
     ("収納ケース", ("収納ケース",)), ("照明", ("シーリングライト", "センサーライト", "ライト")),
     ("ラグ", ("ラグ",)), ("カーテン", ("カーテン", "ブラインド")), ("スポンジ", ("スポンジ",)), ("ふきん", ("フキン", "ふきん")),
     ("布団干し", ("布団干し",)), ("物干し", ("物干し",)), ("ごみ箱", ("ごみ箱", "ゴミ箱")), ("タオル", ("タオル",)),
-    ("暖房", ("ヒーター", "ホットカーペット")), ("ハンガー", ("ハンガー",)), ("突っ張り棒", ("突っ張り",)),
+    ("暖房", ("ヒーター", "ホットカーペット")), ("床ブラシ", ("床洗い", "床ブラシ")), ("すき間ブラシ", ("隙間", "すき間")),
+    ("換気扇フィルター", ("換気扇",)), ("カビ取り", ("カビ取り",)), ("浄水", ("浄水",)), ("ハンガー", ("ハンガー",)), ("突っ張り棒", ("突っ張り",)),
 ]
 
 
@@ -90,7 +94,7 @@ def load(path):
 def mark(path, indent, no, status, note):
     items = load(path)
     for it in items:
-        if it["no"] == no and it["status"] == "候補":
+        if it["no"] == no and it["status"] in ("候補", "選んだ"):
             it["status"] = status
             it["why"] += note
     path.write_text(json.dumps(items, ensure_ascii=False, indent=indent), encoding="utf-8", newline="\n")
@@ -99,7 +103,8 @@ def mark(path, indent, no, status, note):
 def show_next():
     git("pull", "-q", "--rebase", "--autostash")
     items, now = load(SYNC / NAME), datetime.now()
-    wait = [it for it in items if it["status"] == "候補"]
+    wait = [it for it in items if it["status"] == "選んだ"]
+    rest = sum(it["status"] == "候補" for it in items)
     if NOW.exists():
         no = load(NOW)["no"]
         it = next((i for i in wait if i["no"] == no), None)
@@ -110,11 +115,11 @@ def show_next():
         NOW.unlink()
     left = left_now(items, now)
     if not left or not wait:
-        print(f"今回は0個（残りの候補 {len(wait)}個）")
+        print(f"今回は0個（選んだ物の残り {len(wait)}個・まだ選んでいない候補 {rest}個）")
         return
     it = pick(wait, items, now)
     NOW.write_text(json.dumps({"no": it["no"]}), encoding="utf-8")
-    print(f"今回はあと{left}個。次はこれ（残りの候補 {len(wait)}個）")
+    print(f"今回はあと{left}個。次はこれ（選んだ物の残り {len(wait)}個）")
     print(json.dumps(it, ensure_ascii=False, indent=1))
 
 
@@ -137,10 +142,32 @@ def finish(posted):
     print(f"{no} を「{status}」にして送りました")
 
 
+def choose(nos):
+    """のぼるさんが選んだ番号を「選んだ」にする。"""
+    git("pull", "-q", "--rebase", "--autostash")
+    now = datetime.now()
+    for path, indent in ((DATA / NAME, 2), (SYNC / NAME, 1)):
+        items = load(path)
+        for it in items:
+            if it["no"] in nos and it["status"] == "候補":
+                it["status"] = "選んだ"
+                it["why"] += f"／ {now:%m/%d} のぼるさんが選んだ"
+        path.write_text(json.dumps(items, ensure_ascii=False, indent=indent), encoding="utf-8", newline="\n")
+    if git("diff", "--quiet", "--", NAME, check=False).returncode:
+        git("commit", "-q", "-m", "ROOM 選んだ " + " ".join(nos), "--", NAME)
+        if git("push", "-q", check=False).returncode:
+            git("pull", "-q", "--rebase", "--autostash")
+            git("push", "-q")
+    items = load(SYNC / NAME)
+    print("選んだ物：" + " ".join(i["no"] for i in items if i["status"] == "選んだ"))
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    cmd = sys.argv[1] if len(sys.argv) == 2 else ""
-    if cmd == "next":
+    cmd = sys.argv[1] if len(sys.argv) >= 2 else ""
+    if cmd == "ok" and len(sys.argv) > 2:
+        choose([a.upper() for a in sys.argv[2:]])
+    elif cmd == "next" and len(sys.argv) == 2:
         show_next()
     elif cmd in ("done", "skip"):
         finish(cmd == "done")
