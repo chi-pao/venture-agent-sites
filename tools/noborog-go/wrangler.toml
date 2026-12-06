@@ -1,0 +1,9 @@
+# ノボログ：楽天ROOMへの入口ごとのリンク（押された数を数えてROOMへ飛ばす）
+name = "noborog-go"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "COUNTS"
+id = "c6ff35389ea741c48eea6606b6250ce3"

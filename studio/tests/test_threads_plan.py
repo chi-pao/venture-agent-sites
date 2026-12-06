@@ -88,6 +88,7 @@ class PlanTest(unittest.TestCase):
         promo = new[1]
         self.assertEqual(len(promo["parts"]), 2)
         self.assertTrue(promo["parts"][1].startswith("PR｜サイズを確かめてね"))
+        self.assertEqual(T.media_index(promo), 0)  # 写真は1本目（つかみ）に付ける
         self.assertIn("▽楽天市場の商品ページ\n" + products[0]["url"], promo["parts"][1])
         self.assertIn("1月1日時点 1,980円・送料無料", promo["parts"][1])
         self.assertEqual(T.check_rules(promo["parts"]), [])
@@ -179,6 +180,27 @@ class PreviewTest(unittest.TestCase):
         self.assertNotIn("【楽天市場】", html)
         self.assertEqual(html.count('class="post'), 2)
 
+    def test_page_shows_engage_replies(self):
+        import json
+        import threads_preview as V
+        saved = T.DATA
+        with tempfile.TemporaryDirectory() as tmp:
+            T.DATA = Path(tmp)
+            try:
+                self.assertEqual(V._engage_html(), "")
+                (T.DATA / "threads_engage.json").write_text(json.dumps({"date": "12/01", "items": [
+                    {"url": "https://www.threads.com/@a/post/X", "who": "@a（収納）", "about": "押し入れの片づけ",
+                     "reply": "わかります<b>"},
+                    {"url": "javascript:alert(1)", "who": "@b", "about": "", "reply": "いいですね"}]}, ensure_ascii=False),
+                    encoding="utf-8")
+                page = V.page([], "見本", {})
+            finally:
+                T.DATA = saved
+        self.assertIn("今日の交流", page)
+        self.assertIn('href="https://www.threads.com/@a/post/X"', page)
+        self.assertNotIn("javascript:", page)
+        self.assertIn("わかります&lt;b&gt;", page)
+
 
 
 
@@ -244,11 +266,11 @@ class AIMediaTest(unittest.TestCase):
             def start(self):
                 pass
 
-            def image(self, prompt, out):
+            def image(self, prompt, out, art="photo", seed=None, init=None, denoise=0.7):
                 Image.new("RGB", (896, 1120), (120, 90, 60)).save(out)
                 return out
 
-            def video(self, start_image, prompt, out_dir):
+            def video(self, start_image, prompt, out_dir, art="photo"):
                 out_dir = Path(out_dir)
                 out_dir.mkdir(parents=True, exist_ok=True)
                 paths = []
@@ -264,11 +286,17 @@ class AIMediaTest(unittest.TestCase):
         try:
             items = [{"id": "x-01", "kind": "毎日のおなじみ", "parts": ["おはよう\n総合3位　トイレ"], "scene": "room"},
                      {"id": "x-02", "kind": "紹介", "parts": ["寒い夜、つらい人へ。", "PR｜…"], "scene": "bed",
-                      "product": {"rank": 14, "genre": "家電"}, "images": ["https://img/1.jpg", "https://img/2.jpg"]}]
+                      "product": {"rank": 14, "genre": "家電"}, "images": ["https://img/1.jpg", "https://img/2.jpg"]},
+                     {"id": "x-03", "kind": "紹介", "parts": ["ほこり、終わらない問題。", "PR｜…"], "scene": "dusty shelf",
+                      "after": "clean shelf", "after_text": "なでた所だけ、つやっ",
+                      "product": {"rank": 3}, "images": ["https://img/1.jpg"]}]
             made = M.make_for(items, ai=FakeAI())
         finally:
             M.fetch_image = saved_fetch
-        self.assertEqual(made, ["x-01.jpg", "x-02.mp4"])
+        self.assertEqual(made, ["x-01.jpg", "x-02-hook.jpg", "x-02.mp4", "x-03-ba.jpg", "x-03-ba.mp4"])
+        self.assertTrue((T.DATA / "media" / "x-03" / "after.png").exists())  # 使った後の絵
+        self.assertTrue((T.DATA / "media" / "x-03" / "clip_after").exists())
+        self.assertTrue((T.DATA / items[1]["card"]["local"]).exists())  # 動画の日も、つかみの画像を作る
         self.assertTrue((T.DATA / items[1]["video"]["local"]).exists())
         self.assertTrue((T.DATA / "media" / "x-02" / "preview.mp4").exists())
 

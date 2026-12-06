@@ -29,6 +29,9 @@ PROFILE = Path("C:/AI/noborog-browser")
 OWN_FILE = "threads_metrics.json"
 RAKUTEN_FILE = "rakuten_report.json"
 OTHERS_FILE = "threads_others.json"
+GO_FILE = "room_entries.json"
+# 入口ごとのリンク（tools/noborog-go）。押されたらどこから来たかを数えて、楽天ROOMへ飛ばす
+GO_URL = "https://noborog-go.noborog-go.workers.dev"
 LEARN_MD = "threads_learnings.md"
 LEARN_JSON = "threads_learnings.json"
 POST_METRICS = "views,likes,replies,reposts,quotes,shares"
@@ -54,6 +57,36 @@ def load(name, default):
 
 def save(name, data):
     _p(name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+# ---------- 0. 楽天ROOMへの入口ごとの数 ----------
+def collect_go(cfg, fetch=None):
+    """入口ごとのリンクが押された数（日ごと・入口ごと）を取って保存する。"""
+    base = (cfg or {}).get("noborog_go_url") or GO_URL
+    if fetch is None:
+        import urllib.request
+
+        def fetch(url):
+            req = urllib.request.Request(url, headers={"User-Agent": "noborog-learn"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read().decode("utf-8"))
+    data = fetch(base.rstrip("/") + "/stats")
+    save(GO_FILE, {"fetched_at": T.now().isoformat(), "days": data})
+    return data
+
+
+def go_summary(data, days=30, today=None):
+    """入口ごとの合計と割合（直近 days 日）。"""
+    today = today or T.now().date()
+    cut = (today - timedelta(days=days - 1)).isoformat()
+    total = {}
+    for day, row in (data or {}).items():
+        if day >= cut:
+            for src, n in row.items():
+                total[src] = total.get(src, 0) + n
+    all_ = sum(total.values())
+    return {src: {"回数": n, "割合": f"{n * 100 // all_}%" if all_ else "0%"}
+            for src, n in sorted(total.items(), key=lambda x: -x[1])}
 
 
 # ---------- 1. 自分の投稿の成績 ----------
@@ -190,6 +223,9 @@ def collect_rakuten(page):
       for (const k of ['summary', 'shop', 'order']) {
         const r = await fetch('/api/report/' + k + '?duration=90');
         const t = await r.text(); try { o[k] = JSON.parse(t); } catch (e) { o[k] = null; } }
+      const d = new Date(); d.setDate(0);  // 先月の最後の日
+      const m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      try { o.shop_prev = await (await fetch('/api/report/shop?date=' + m + '&limit=100')).json(); } catch (e) { o.shop_prev = null; }
       return o; }""")
     if not data.get("summary"):
         raise RuntimeError("楽天アフィリエイトにログインしていないようです（py threads_learn.py login）")
@@ -288,9 +324,13 @@ def rakuten_brief(data):
     rows = (data.get("summary") or {}).get("rows", {}).get("data", [])
     recent = [r for r in rows if r["clicks"] or r["sales"]]
     shops = (data.get("shop") or {}).get("rows", [])
+    prev = (data.get("shop_prev") or {}).get("rows", [])
     orders = (data.get("order") or {}).get("rows", [])
     return json.dumps({"取得": data.get("fetched_at", "")[:16], "日ごと（動きのあった日）": recent[-30:],
                        "ショップ別": [{k: s.get(k) for k in ("shop_name", "clicks", "sales", "rewards")} for s in shops[:20]],
+                       "ショップ別の注意": "「ショップ別」は今月の分だけ。先月の分は「先月のショップ別」。リンクを作ったときの確かめのクリックも混ざる",
+                       "先月のショップ別": [{k: s.get(k) for k in ("shop_name", "clicks", "sales")}
+                                    for s in sorted(prev, key=lambda s: -(s.get("clicks") or 0))[:20]],
                        "注文": orders[:20]}, ensure_ascii=False)
 
 
@@ -305,6 +345,9 @@ ANALYZE_PROMPT = """あなたは Threads アカウント「ノボログ」（@no
 
 ## 楽天アフィリエイトの成績（直近90日）
 {rakuten}
+
+## 楽天ROOMへの入口ごとの数（直近30日。threads=スレッズのプロフィール, youtube, checker=物件チェッカー, note）
+{entries}
 
 ## ほかの楽天アフィリエイターで反応の多い投稿（直近14日、上位）
 {others}
@@ -350,7 +393,10 @@ def analyze(cfg, items, ask=None):
         own=json.dumps(own, ensure_ascii=False), n=len(own),
         acct=json.dumps({"days": dict(sorted(acct.get("days", {}).items())[-14:]),
                          "followers": acct.get("followers", {})}, ensure_ascii=False),
-        rakuten=rakuten_brief(load(RAKUTEN_FILE, None)), others=json.dumps(others, ensure_ascii=False),
+        rakuten=rakuten_brief(load(RAKUTEN_FILE, None)),
+        entries=json.dumps(go_summary(load(GO_FILE, {}).get("days")), ensure_ascii=False)
+        if load(GO_FILE, {}).get("days") else "（まだない）",
+        others=json.dumps(others, ensure_ascii=False),
         prev=json.dumps({k: prev.get(k) for k in ("summary", "next_rules", "try_next")}, ensure_ascii=False) if prev else "（はじめて）")
     res = ask(prompt, cfg)
     res["made_at"] = T.now().isoformat()
@@ -400,13 +446,27 @@ def main(argv=None):
         sys.stdout = sys.stdout or sink
         sys.stderr = sys.stderr or sink
     ap = argparse.ArgumentParser(description="ノボログの成績集めと分析")
-    ap.add_argument("cmd", choices=["login", "own", "browser", "analyze", "all"])
+    ap.add_argument("cmd", choices=["login", "own", "browser", "analyze", "all", "go"])
     ap.add_argument("--show", action="store_true", help="専用ブラウザを画面に出して動かす")
     args = ap.parse_args(argv)
     if args.cmd == "login":
         return login()
     import threads_plan as P
     cfg = P.load_full_cfg()
+    if cfg.get("threads_cloud") and args.cmd in ("own", "analyze", "all"):
+        try:  # 投稿はクラウドが出すので、先に結果を取り込まないと、出した投稿を見落とす
+            import threads_cloud
+            threads_cloud.pull()
+        except Exception as e:
+            T.log(f"成績：クラウドの投稿結果を取り込めませんでした: {str(e)[:200]}")
+    if args.cmd in ("go", "own", "all"):
+        try:
+            data = collect_go(cfg)
+            if args.cmd == "go":
+                print(json.dumps(go_summary(data), ensure_ascii=False, indent=1))
+                return
+        except Exception as e:
+            T.log(f"成績：ROOMへの入口の数を取れませんでした: {str(e)[:200]}")
     if args.cmd in ("own", "all"):
         items = T.load_queue()
         try:

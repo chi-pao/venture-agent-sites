@@ -200,7 +200,7 @@ def item_html(it, cache, icon):
         if m:
             links.append(info)
         when = it.get("slot") or ""
-        gal = gallery_html(it, cache) if i == 0 else ""
+        gal = gallery_html(it, cache) if i == T.media_index(it) else ""
         posts.append(post_html(part, when if i == 0 else "", info, i == len(it["parts"]) - 1, icon, gal))
     problems = T.check_rules(it["parts"], it.get("images"))
     if any("（短縮URL）" in p for p in it["parts"]):
@@ -216,7 +216,7 @@ def item_html(it, cache, icon):
     if it.get("images"):
         extra.append(f"商品写真{len(it['images'])}枚")
     if extra:
-        counts += "／1本目に" + "・".join(extra)
+        counts += f"／{T.media_index(it) + 1}本目に" + "・".join(extra)
     num = it["id"].split("-")[-1]
     prod = ""
     if it.get("product"):
@@ -289,6 +289,28 @@ def _room_html():
     return "".join(out)
 
 
+def _engage_html():
+    """交流の返信案（毎朝の作業が data/threads_engage.json に置く）。送るのはのぼるさんの手。"""
+    p = T.DATA / "threads_engage.json"
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    rows = d.get("items") or []
+    if not rows:
+        return ""
+    out = [f"<h2>今日の交流：伸びている人への返信案（{html.escape(str(d.get('date', '')))}・{len(rows)}件）</h2>",
+           "<p>「投稿を開く」で相手の投稿を開き、下の文をコピーして返信してください（送るのはのぼるさんの手で）。"
+           "自分の言葉に直してもOKです。リンクや宣伝は入れません。</p>"]
+    for i, r in enumerate(rows, 1):
+        url = str(r.get("url", ""))
+        link = f'<a href="{html.escape(url)}" target="_blank" rel="noopener">投稿を開く</a>' if url.startswith("https://") else ""
+        out.append(f"""<div class="cand"><div class="why"><b>{i}. {html.escape(str(r.get("who", "")))}</b>　{link}<br>
+<span style="opacity:.75">{html.escape(str(r.get("about", "")))}</span><br><br>
+<b>返信の文：</b>{body_html(str(r.get("reply", "")))}</div></div>""")
+    return "".join(out)
+
+
 def _replies_html():
     try:
         import threads_replies
@@ -315,6 +337,7 @@ def page(items, title, cache):
 <p>リンクの下のカードは、Threads が商品ページから作る見た目に近づけた物です。実際の切り取り方は少し変わることがあります。</p>
 <p>出したい番号を送ってください（例：「01, 03, 06, 07, 10」）。直したい所もそのまま書いてOKです。</p>
 <p>作った時刻：{datetime.now():%m/%d %H:%M}</p></header>
+{_engage_html()}
 {''.join(body)}
 {_room_html()}
 {_replies_html()}

@@ -436,6 +436,26 @@
      "YouTube": "439195570"
     }
    }
+  },
+  {
+   "id": "C04-VIDEO",
+   "kind": "video_post_schedule",
+   "title": "アフィリエイト、はじめて売れた日（赤ちゃんのぼる）",
+   "status": "承認済み",
+   "payload": {
+    "video": "ops/sns/video/C04/C04.mp4",
+    "texts": "ops/sns/video/C04/posts.md",
+    "schedule": "2026-12-02 18:00 JST",
+    "channels": [
+     "Threads（自動）",
+     "YouTube（自動）",
+     "Instagram（スマホから）",
+     "TikTok（スマホから）"
+    ],
+    "autopost": "ops/sns/autopost/posts.json",
+    "approved": "のぼるさん 2026-11-29「オッケー」",
+    "posted_by_hand": "2026-11-30 Instagram（お買い得物件チェッカー。Threads にも共有）・TikTok（のぼるさんがスマホから）"
+   }
   }
  ]
 }
