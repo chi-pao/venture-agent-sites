@@ -22,6 +22,12 @@ class RepliesTest(unittest.TestCase):
                  {"status": "投稿済み", "posted_at": "2026-11-24T10:00"}]
         self.assertEqual(T.posted_today(items, "2026-11-24"), 1)
 
+    def test_text_only_counted_apart(self):
+        items = [{"status": "投稿済み", "posted_at": "2026-12-06T10:00"},
+                 {"status": "投稿済み", "posted_at": "2026-12-06T13:00", "kind": "文字だけ"}]
+        self.assertEqual(T.posted_today(items, "2026-12-06"), 1)
+        self.assertEqual(T.posted_today(items, "2026-12-06", text=True), 1)
+
     def test_reply_goes_under_their_comment(self):
         calls = []
 
