@@ -111,6 +111,12 @@ def main():
         print(OUT / f"Threadsの様子_{day}.png")
     for k, v in nums.items():
         print(f"{k} {v}" + (f"（前回 {older[-1][5:]} から {v - prev[k]:+d}）" if k in prev else ""))
+    # 2026-12-07 のぼるさん「頻繁に出すんじゃなく、あと数人の所で出そう」：節目の近くだけ知らせる
+    for k, step, near in (("Threadsフォロワー", 50, 5), ("フォロワー", 100, 10)):
+        if k in nums:
+            goal = (nums[k] // step + 1) * step
+            if goal - nums[k] <= near:
+                print(f"節目が近い：{'Threads' if k.startswith('Threads') else 'ROOM'} は あと{goal - nums[k]}人で{goal}人")
 
 
 if __name__ == "__main__":
