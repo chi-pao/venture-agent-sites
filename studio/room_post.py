@@ -103,7 +103,8 @@ def mark(path, indent, no, status, note):
 def show_next():
     git("pull", "-q", "--rebase", "--autostash")
     items, now = load(SYNC / NAME), datetime.now()
-    wait = [it for it in items if it["status"] == "選んだ"]
+    # "from"（例 2026-12-26）がある物は、その日まで載せない（2026-12-07 のぼるさん「商戦が終わった後だったら OK」）
+    wait = [it for it in items if it["status"] == "選んだ" and it.get("from", "") <= f"{now:%Y-%m-%d}"]
     rest = sum(it["status"] == "候補" for it in items)
     if NOW.exists():
         no = load(NOW)["no"]
