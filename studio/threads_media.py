@@ -161,10 +161,68 @@ def card_spec(it):
     return {"style": style, "label": label, "title": title or it.get("title", ""), "points": points[:6]}
 
 
+# ---------- 保存用（チェックリスト D2・2026-12-06 のぼるさんが選んだ形） ----------
+SAVE_BAND, SAVE_BG, SAVE_INK, SAVE_RED, SAVE_LINE = (255, 226, 120), (255, 251, 238), (30, 30, 36), (226, 72, 72), (240, 226, 180)
+
+
+def make_save_card(spec, out):
+    """保存用：上に黄色の帯（題と大きな数字）、下に1行ずつ白い板とチェックの箱。明るく、文字を大きく。"""
+    Image, ImageDraw, _ = _pil()
+    img = Image.new("RGB", (W, H), SAVE_BG)
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, W, 420), fill=SAVE_BAND)
+    d.rounded_rectangle((72, 64, 272, 136), radius=36, fill=SAVE_INK)
+    d.text((104, 78), "保存用", font=font(42), fill=(255, 255, 255))
+    title = EMOJI_RE.sub("", spec.get("title", "")).strip()
+    m = re.search(r"(\d+)\s*(つ|こ|個|か所|選)$", title)
+    if m:  # 「…7つ」は数字を右に大きく
+        title = title[:m.start()].rstrip("、 ")
+        d.text((790, 150), m.group(1), font=font(250 if len(m.group(1)) == 1 else 180), fill=SAVE_INK)
+        d.text((935, 320), m.group(2), font=font(72), fill=SAVE_INK)
+        width = 700
+    else:
+        width = W - 144
+    tf = font(76)
+    lines = wrap(d, title, tf, width)
+    if "、" in title and len(lines) > 1:  # 「、」で切れるなら、そこで2行にする（読みやすい）
+        a, b = title.split("、", 1)
+        if d.textlength(a + "、", font=tf) <= width and d.textlength(b, font=tf) <= width:
+            lines = [a + "、", b]
+    if len(lines) > 2:
+        tf = font(60)
+        lines = wrap(d, title, tf, width)[:3]
+    y = 180 if len(lines) <= 2 else 160
+    for ln in lines:
+        d.text((72, y), ln, font=tf, fill=SAVE_INK)
+        y += int(tf.size * 1.3)
+    points = [re.sub(r"^\s*(?:[①-⑳]|\d+[.．、)]|[・■□])\s*", "", p) for p in (spec.get("points") or [])][:8]
+    if points:
+        y = 460
+        step = min(150, (H - 150 - y) // len(points))
+        fs = 64 if step >= 120 else 56 if step >= 96 else 48
+        box = int(fs * 1.05)
+        for p in points:
+            d.rounded_rectangle((72, y + 6, W - 72, y + step - 6), radius=22, fill=(255, 255, 255), outline=SAVE_LINE, width=3)
+            bx, by = 104, y + (step - box) // 2
+            d.rounded_rectangle((bx, by, bx + box, by + box), radius=12, fill=(255, 255, 255), outline=SAVE_INK, width=6)
+            d.line((bx + box * 0.2, by + box * 0.52, bx + box * 0.42, by + box * 0.75), fill=SAVE_RED, width=9)
+            d.line((bx + box * 0.42, by + box * 0.75, bx + box * 0.82, by + box * 0.22), fill=SAVE_RED, width=9)
+            draw_block(d, (bx + box + 34, y + (step - fs) // 2 - 2), p, font(fs), W - 72 - (bx + box + 34) - 24, SAVE_INK, max_lines=1)
+            y += step
+    f = font(50)
+    d.text((W - 72 - d.textlength("nobo", font=f) - 26, H - 104), "nobo", font=f, fill=SAVE_INK)
+    d.ellipse((W - 92, H - 70, W - 72, H - 50), fill=ACCENT)
+    d.text((72, H - 92), "@noborog.life", font=font(30, False), fill=(130, 130, 138))
+    img.save(out, "JPEG", quality=90)
+    return out
+
+
 def make_card(it, out, bg=None):
     """写真カード。bg に AI 画像を渡すと、それを背景にして文字をのせる。"""
     spec = card_spec(it)
     style = spec.get("style", "list")
+    if style == "list" and "保存用" in (spec.get("label") or ""):
+        return make_save_card(spec, out)
     img, d = base(spec.get("label", "ノボログ"), bg)
     y = 220
     tsize = 64 if style != "note" else 70
