@@ -49,6 +49,12 @@ def merge(local, remote):
             for k in OUTCOME:
                 if k in other:
                     it[k] = other[k]
+        # 片方でも「投稿済み」なら、もう一方の古い「承認済み」で戻さない（2026-12-06 21時、
+        # 手で直した「投稿済み」が手元の古い記録で戻り、見張りがもう一度動かして二重に出た）
+        if other.get("status") == "投稿済み" and it.get("status") != "投稿済み":
+            for k in OUTCOME:
+                if k in other:
+                    it[k] = other[k]
         out.append(it)
     out += [r for r in remote if r["id"] not in seen]
     return out
