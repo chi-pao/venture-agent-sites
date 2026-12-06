@@ -293,10 +293,15 @@ def maybe_refresh(client, force=False):
 
 
 # ---------- 投稿 ----------
-def posted_today(items, day):
-    # 返信への返事は、1日の本数に数えない
+TEXT_KIND = "文字だけ"
+
+
+def posted_today(items, day, text=False):
+    """その日に出した本数。返信への返事は数えない。
+    2026-12-06 のぼるさん：商品などの3本とは別に「文字だけ」の投稿を1日2本足す。
+    なので「文字だけ」は別に数える（text=True でその本数、False でそれ以外の本数）。"""
     return sum(1 for it in items if it["status"] == "投稿済み" and it.get("posted_at", "")[:10] == day
-               and it.get("kind") != "返信")
+               and it.get("kind") != "返信" and (it.get("kind") == TEXT_KIND) == text)
 
 
 def media_index(it):
@@ -368,8 +373,10 @@ def run(client, items, cfg, dry=False, at=None):
             touch(it)
             log(f"{it['id']} は決まりに合わないので出しませんでした: {it['error']}")
             continue
-        if posted_today(items, day) >= cfg["threads_max_per_day"]:
-            log(f"{it['id']}：今日はもう{cfg['threads_max_per_day']}本出したので、出しませんでした")
+        text = it.get("kind") == TEXT_KIND
+        limit = cfg.get("threads_text_max_per_day", 2) if text else cfg["threads_max_per_day"]
+        if posted_today(items, day, text) >= limit:
+            log(f"{it['id']}：今日はもう{'文字だけの投稿を' if text else ''}{limit}本出したので、出しませんでした")
             continue
         if dry:
             log(f"[練習] {it['id']} を出すところでした：{it['parts'][0][:30]}…")
@@ -422,7 +429,8 @@ def spread_time(items, it, t, gap_hours=4, max_per_day=None, min_gap_minutes=90,
     code = (it.get("product") or {}).get("code")
     slots = slots or PACE_SLOTS
     taken = [(parse_time(x["time"]), (x.get("product") or {}).get("code")) for x in items
-             if x is not it and x.get("status") in ("承認済み", "投稿済み") and x.get("time")]
+             if x is not it and x.get("status") in ("承認済み", "投稿済み") and x.get("time")
+             and (x.get("kind") == TEXT_KIND) == (it.get("kind") == TEXT_KIND)]  # 文字だけの投稿は別に数える
 
     def ok(c):
         if any(abs(c - o) < timedelta(minutes=min_gap_minutes) for o, _ in taken):
