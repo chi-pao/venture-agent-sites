@@ -1,0 +1,68 @@
+{
+ "holdout": "20000 sales from the latest 2 quarters (period index > 8103)",
+ "validation": {
+  "trainedThrough": "2025年12月",
+  "holdout": "2026年1〜6月"
+ },
+ "live": {
+  "n": 20000,
+  "median_ape_pct": 15.65,
+  "within20_pct": 57.39,
+  "mae_yen": 10586031,
+  "median_actual_over_estimate": 1.001
+ },
+ "candidates": {
+  "base": {
+   "n": 20000,
+   "median_ape_pct": 21.11,
+   "within20_pct": 48.09,
+   "mae_yen": 12794732,
+   "median_actual_over_estimate": 1.016
+  },
+  "recent": {
+   "n": 20000,
+   "median_ape_pct": 21.18,
+   "within20_pct": 48.0,
+   "mae_yen": 12836640,
+   "median_actual_over_estimate": 1.015
+  },
+  "filled": {
+   "n": 20000,
+   "median_ape_pct": 21.03,
+   "within20_pct": 48.21,
+   "mae_yen": 12738354,
+   "median_actual_over_estimate": 1.027
+  },
+  "recent+filled": {
+   "n": 20000,
+   "median_ape_pct": 21.06,
+   "within20_pct": 48.08,
+   "mae_yen": 12822516,
+   "median_actual_over_estimate": 1.027
+  },
+  "filled+land": {
+   "n": 20000,
+   "median_ape_pct": 20.88,
+   "within20_pct": 48.33,
+   "mae_yen": 12540818,
+   "median_actual_over_estimate": 1.027
+  },
+  "filled+land+town": {
+   "n": 20000,
+   "median_ape_pct": 20.75,
+   "within20_pct": 48.79,
+   "mae_yen": 12455595,
+   "median_actual_over_estimate": 1.027
+  },
+  "filled+land+town+tuned": {
+   "n": 20000,
+   "median_ape_pct": 20.58,
+   "within20_pct": 48.87,
+   "mae_yen": 12349407,
+   "median_actual_over_estimate": 1.027
+  }
+ },
+ "winner": "filled+land+town+tuned",
+ "liveRecipe": "filled",
+ "adopted": true
+}
