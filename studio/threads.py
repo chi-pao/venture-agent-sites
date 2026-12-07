@@ -317,6 +317,10 @@ def attachments(it):
     media = []
     for key, kind in (("video", "video"), ("card", "image")):
         m = it.get(key)
+        # 2026-12-07 のぼるさん：「文字だけ」の投稿に絵カードは付けない（パソコンが自動で作っても使わない）。
+        # スクショを付ける投稿（card に "shot": true）だけは、その写真を付ける。
+        if m and it.get("kind") == TEXT_KIND and not m.get("shot"):
+            continue
         if m:
             if not m.get("url"):
                 raise ThreadsError(f"{it['id']} の{'動画' if kind == 'video' else '写真カード'}をまだ公開場所に置いていません")

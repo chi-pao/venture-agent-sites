@@ -22,6 +22,14 @@ class RepliesTest(unittest.TestCase):
                  {"status": "投稿済み", "posted_at": "2026-11-24T10:00"}]
         self.assertEqual(T.posted_today(items, "2026-11-24"), 1)
 
+    def test_text_only_no_card_unless_shot(self):
+        card = {"local": "media\\x.jpg", "url": "https://e/x.jpg"}
+        self.assertEqual(T.attachments({"id": "a", "kind": "文字だけ", "parts": ["x"], "card": card}), [])
+        shot = dict(card, shot=True)
+        self.assertEqual(T.attachments({"id": "b", "kind": "文字だけ", "parts": ["x"], "card": shot}),
+                         [{"type": "image", "url": "https://e/x.jpg"}])
+        self.assertEqual(len(T.attachments({"id": "c", "kind": "保存用", "parts": ["x"], "card": card})), 1)
+
     def test_text_only_counted_apart(self):
         items = [{"status": "投稿済み", "posted_at": "2026-12-06T10:00"},
                  {"status": "投稿済み", "posted_at": "2026-12-06T13:00", "kind": "文字だけ"}]
