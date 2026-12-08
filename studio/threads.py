@@ -65,7 +65,7 @@ STATE_FILE = SECRETS / "threads_state.json"
 API = "https://graph.threads.net/v1.0"
 JST = timezone(timedelta(hours=9))
 
-DEFAULTS = {"threads_max_per_day": 5, "threads_same_product_gap_hours": 4, "threads_late_limit_hours": 3, "threads_publish_wait_seconds": 8}
+DEFAULTS = {"threads_max_per_day": 5, "threads_text_max_per_day": 3, "threads_same_product_gap_hours": 4, "threads_late_limit_hours": 3, "threads_publish_wait_seconds": 8}
 LINK_RE = re.compile(r"(a\.r10\.to|rakuten\.co\.jp|hb\.afl\.rakuten|amazon\.co\.jp|amzn\.to|https?://)", re.I)
 AMAZON_RE = re.compile(r"(amazon\.co\.jp|amzn\.to)", re.I)
 ASIN_RE = re.compile(r"(?:/dp/|/gp/product/|/gp/aw/d/|^)([A-Z0-9]{10})(?:[/?#]|$)")
@@ -378,7 +378,7 @@ def run(client, items, cfg, dry=False, at=None):
             log(f"{it['id']} は決まりに合わないので出しませんでした: {it['error']}")
             continue
         text = it.get("kind") == TEXT_KIND
-        limit = cfg.get("threads_text_max_per_day", 2) if text else cfg["threads_max_per_day"]
+        limit = cfg.get("threads_text_max_per_day", 3) if text else cfg["threads_max_per_day"]
         if posted_today(items, day, text) >= limit:
             log(f"{it['id']}：今日はもう{'文字だけの投稿を' if text else ''}{limit}本出したので、出しませんでした")
             continue
