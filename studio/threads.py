@@ -456,6 +456,22 @@ def spread_time(items, it, t, gap_hours=4, max_per_day=None, min_gap_minutes=90,
     return t
 
 
+SAME_PRODUCT_DAYS = 14  # 2026-12-07 のぼるさん：同じ商品（電気毛布・収納ボックス）が何度も出ていたので、同じ商品は2週間に1回まで
+
+
+def same_product_near(items, it, t, days=SAME_PRODUCT_DAYS):
+    """同じ商品が、前後 days 日以内に出た・出る予定なら、その投稿を返す。"""
+    code = (it.get("product") or {}).get("code")
+    if not code:
+        return None
+    for x in items:
+        if x is not it and x.get("status") in ("承認済み", "投稿済み") and x.get("time") \
+                and (x.get("product") or {}).get("code") == code \
+                and abs(parse_time(x["time"]) - t) < timedelta(days=days):
+            return x
+    return None
+
+
 def cmd_approve(args):
     items = load_queue()
     it = find(items, args.id)
@@ -464,6 +480,9 @@ def cmd_approve(args):
         raise ThreadsError("決まりに合わない所があります: " + " / ".join(problems))
     date = args.date or now().strftime("%Y-%m-%d")
     t = parse_time(f"{date}T{args.time}")
+    near = same_product_near(items, it, t)
+    if near:
+        raise ThreadsError(f"同じ商品を {parse_time(near['time']):%m/%d} に出す（出した）ので、承認しません（同じ商品は2週間に1回まで）")
     cfg = load_cfg()
     moved = spread_time(items, it, t, cfg.get("threads_same_product_gap_hours", 4), cfg.get("threads_max_per_day"), slots=cfg.get("threads_pace_slots"))
     if moved != t:
@@ -496,6 +515,10 @@ def cmd_pick(args):
     cfg = load_cfg()
     for it in chosen:
         t = parse_time(f"{it['for_date']}T{it['slot']}")
+        near = same_product_near(items, it, t)
+        if near:
+            log(f"{it['id']}：同じ商品を {parse_time(near['time']):%m/%d} に出す（出した）ので、承認しませんでした（同じ商品は2週間に1回まで）")
+            continue
         moved = spread_time(items, it, t, cfg.get("threads_same_product_gap_hours", 4), cfg.get("threads_max_per_day"), slots=cfg.get("threads_pace_slots"))
         if moved != t:
             log(f"{it['id']}：ほかの投稿や同じ商品と近いので、{t:%m/%d %H:%M} → {moved:%m/%d %H:%M} にずらしました")
