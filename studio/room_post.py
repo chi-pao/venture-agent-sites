@@ -1,6 +1,7 @@
 """楽天ROOM の掲載係が使う、いつも同じ3つのコマンド（許可を1回ですませるため）。
 
 py C:/claudecode/venture-agent-sites/studio/room_post.py next   今の回で次に載せる1個を出す（無ければ「今回は0個」）
+py C:/claudecode/venture-agent-sites/studio/room_post.py next all   止まっていた日の取り返し：回ごとの数を見ず、1日10個まで続けて出す
 py C:/claudecode/venture-agent-sites/studio/room_post.py done   next で出した1個を「掲載済み」にして保存・送信
 py C:/claudecode/venture-agent-sites/studio/room_post.py skip   next で出した1個を、載せずに外す（すでにコレ！・商品ちがい・売り切れ）
 
@@ -26,8 +27,8 @@ SLOTS = [(5, 12, 3), (12, 17, 2), (17, 21, 2), (21, 23, 3), (23, 24, 2), (0, 5, 
 POSTED = re.compile(r"／ (\d\d/\d\d) (?:(\d{1,2})時 )?ROOM に掲載")
 
 
-def left_now(items, now):
-    """今の回で、あと何個載せてよいか。"""
+def left_now(items, now, catch_up=False):
+    """今の回で、あと何個載せてよいか。catch_up=True（止まった日の取り返し）は、回ごとの数を見ず、1日10個までだけ見る。"""
     start, end, quota = next(s for s in SLOTS if s[0] <= now.hour < s[1])
     today = in_slot = 0
     for it in items:
@@ -35,6 +36,8 @@ def left_now(items, now):
             if day == now.strftime("%m/%d"):
                 today += 1
                 in_slot += bool(hour) and start <= int(hour) < end
+    if catch_up:
+        return max(0, DAY_MAX - today)
     return max(0, min(quota - in_slot, DAY_MAX - today))
 
 
@@ -100,7 +103,7 @@ def mark(path, indent, no, status, note):
     path.write_text(json.dumps(items, ensure_ascii=False, indent=indent), encoding="utf-8", newline="\n")
 
 
-def show_next():
+def show_next(catch_up=False):
     git("pull", "-q", "--rebase", "--autostash")
     items, now = load(SYNC / NAME), datetime.now()
     # "from"（例 2026-12-26）がある物は、その日まで載せない（2026-12-07 のぼるさん「商戦が終わった後だったら OK」）
@@ -114,7 +117,7 @@ def show_next():
             print(json.dumps(it, ensure_ascii=False, indent=1))
             return
         NOW.unlink()
-    left = left_now(items, now)
+    left = left_now(items, now, catch_up)
     if not left or not wait:
         print(f"今回は0個（選んだ物の残り {len(wait)}個・まだ選んでいない候補 {rest}個）")
         return
@@ -170,6 +173,8 @@ if __name__ == "__main__":
         choose([a.upper() for a in sys.argv[2:]])
     elif cmd == "next" and len(sys.argv) == 2:
         show_next()
+    elif cmd == "next" and sys.argv[2:] == ["all"]:
+        show_next(catch_up=True)
     elif cmd in ("done", "skip"):
         finish(cmd == "done")
     else:
