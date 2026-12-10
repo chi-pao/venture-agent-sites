@@ -17,6 +17,7 @@ on:
   pull_request:
     paths:
       - 'studio/threads*.py'
+      - 'studio/room_guard.py'
       - '.github/workflows/noborog-threads.yml'
 
 permissions:
@@ -59,6 +60,9 @@ jobs:
         env:
           KEY: ${{ secrets.THREADS_TOKEN_KEY }}
         run: bash studio/cloud/threads_token.sh open
+      - name: ROOM の候補が上書きで消えていたら元に戻す
+        if: env.PRACTICE != 'true'
+        run: python studio/room_guard.py studio-data || echo "ROOM の候補の見張りが動けませんでした"
       - name: 投稿する
         working-directory: studio
         run: |
