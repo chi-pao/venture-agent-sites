@@ -571,6 +571,11 @@ def main(argv=None):
     except (A.RakutenError, EngineError, OSError, subprocess.TimeoutExpired) as e:
         T.log(f"候補づくりが止まりました: {e}")
         return 1
+    try:  # 長いリンク（hb.afl）を短いリンク（a.r10.to）に。12/12 の見直しで、長い形の週はクリックが1/3
+        import shortlinks as S
+        S.fix_items(new, S.shorten(S.targets(new)))
+    except Exception as e:  # 作れなくても候補は残す（長いリンクのまま）
+        T.log(f"短いリンクを作れませんでした: {str(e)[:160]}")
     items = T.load_queue()  # 作っている間に変わっていてもいいように読み直す
     items += [it for it in new if it["id"] not in {x["id"] for x in items}]
     T.save_queue(items)

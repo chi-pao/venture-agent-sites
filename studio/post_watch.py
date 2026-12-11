@@ -41,6 +41,10 @@ def threads(now):
             p = parse(it.get("posted_at"))
             if p and p - t > LATE:
                 out.append(f"△ {label} は {p:%H:%M} に遅れて出ました")
+    long_ = [it["id"] for it in q if it.get("status") in ("承認済み", "候補", "失敗")
+             and "hb.afl.rakuten" in json.dumps(it.get("parts"), ensure_ascii=False)]
+    if long_:  # 12/12 の見直し：長いリンクの週はクリックが1/3。py shortlinks.py で直す
+        out.append(f"⚠ 長いリンクの予約が {len(long_)}本（{' '.join(long_[:5])}…）。py shortlinks.py で短くする")
     log = SYNC / "noborog" / "threads_log.txt"
     if log.exists():
         stop = [l for l in log.read_text(encoding="utf-8").splitlines() if l.startswith(day) and "出しませんでした" in l]
