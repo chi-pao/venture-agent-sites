@@ -125,6 +125,12 @@ def parse_time(s):
 
 
 # ---------- 決まりの確認 ----------
+# 休みの日を決めつけない（2026-12-11 のぼるさん「土日が休みの人は全員じゃない。いろいろな休みの人に共感される文にし、
+# ほかの人への一言も入れる」。「金曜の朝、あと1日でお休み」が、休みの日に働く人にはいやな気持ちになる投稿だったため）
+REST_RE = re.compile(r"土日|週末|平日|金曜|月曜|花金|休み明け|あと\s*[1１一い]\s*(日|にち)で.{0,4}(お休み|おやすみ)|連休")
+WIDE_RE = re.compile(r"お仕事の方|お仕事だった方|お仕事中の方|働く皆さん|働いている方|働く方|シフト|お休みの方も|お休みがちがう|休みがバラバラ|お休みの日")
+
+
 def check_rules(parts, images=None):
     """守れていない所の一覧を返す（空なら OK）。images は付ける画像の URL（付けるのは media_index の本）。"""
     problems = []
@@ -140,6 +146,8 @@ def check_rules(parts, images=None):
             problems.append(f"{i}本目が500文字を超えています（{len(text)}文字）")
         if "（短縮URL）" in text or "(短縮URL)" in text:
             problems.append(f"{i}本目：短縮URLがまだ入っていません")
+        if REST_RE.search(text) and not WIDE_RE.search(text):
+            problems.append(f"{i}本目：土日休み・平日仕事の人だけに向けた言い方です。シフトや年中無休で働く人にも合う一言を入れてください")
         for w in BANNED:
             if w in text:
                 problems.append(f"{i}本目に使わない言葉「{w}」があります")
@@ -351,6 +359,16 @@ def post_item(client, it):
     touch(it)
 
 
+NUMBER_RE = re.compile(r"(フォロワー|フォロー|人数).*?\d+\s*人|\d+\s*人.*?(フォロワー|フォロー)", re.S)
+
+
+def needs_number_check(it, day):
+    """フォロワーの人数を書いた投稿は、出す日に本当の数で確かめた印（checked_on が今日）がないと出さない。
+    2026-12-11、12/7 に作った「33人→36人」が、本当は67人の日にそのまま出てしまったため。"""
+    text = "\n".join(p for p in it.get("parts", []) if isinstance(p, str))
+    return bool(NUMBER_RE.search(text)) and it.get("checked_on") != day
+
+
 def run(client, items, cfg, dry=False, at=None):
     at = at or now()
     day = at.strftime("%Y-%m-%d")
@@ -368,6 +386,9 @@ def run(client, items, cfg, dry=False, at=None):
             log(f"{it['id']} は予定（{t:%m/%d %H:%M}）から時間がたちすぎたので出しませんでした")
             continue
         if it["status"] == "失敗" and it.get("tries", 0) >= 3:
+            continue
+        if needs_number_check(it, day):
+            log(f"{it['id']}：フォロワーなどの人数が入っているのに、今日（{day}）の本当の数で確かめていないので、出しませんでした")
             continue
         problems = check_rules(it["parts"], it.get("images"))
         if problems:

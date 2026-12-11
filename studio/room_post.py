@@ -144,6 +144,11 @@ def finish(posted):
         git("pull", "-q", "--rebase", "--autostash")
         git("push", "-q")
     print(f"{no} を「{status}」にして送りました")
+    # 似た物の入れ替え（2026-12-11 のぼるさんの決まり）：前に載せた似た物より良い物を載せたら、前の物は ROOM から消す。
+    # 消すのは元に戻せないので、のぼるさんに知らせてから（OK をもらってから消す。または本人が消す）。
+    old = next((i.get("replaces") for i in load(SYNC / NAME) if i["no"] == no), None) if posted else None
+    if old:
+        print(f"入れ替え：前に載せた似た物 {old} を ROOM から消す番です。のぼるさんに知らせてください")
 
 
 def choose(nos):
