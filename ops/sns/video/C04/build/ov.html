@@ -1,0 +1,78 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>*{margin:0;padding:0;box-sizing:border-box}body{width:1080px;height:1920px;overflow:hidden;background:transparent;font-family:'M PLUS Rounded 1c',sans-serif;color:#fff}
+#r{position:absolute;inset:0}
+.top{position:absolute;top:46px;left:0;right:0;text-align:center;z-index:5}
+.tag{display:inline-block;border:4px solid #29e7ff;font-weight:800;font-size:30px;padding:6px 26px;border-radius:60px;box-shadow:0 0 20px #29e7ff;background:rgba(5,6,15,.6)}
+.ttl{font-family:'Dela Gothic One';font-size:56px;margin-top:10px;text-shadow:0 0 12px #000,0 0 30px #ff4fd8}
+.pr{position:absolute;left:30px;top:40px;background:#ffe14d;color:#05060f;font-weight:800;font-size:32px;padding:2px 16px;border-radius:10px;z-index:9}
+.big{position:absolute;left:0;right:0;text-align:center;font-family:'Dela Gothic One';z-index:6;text-shadow:0 0 14px #000,0 0 30px #000;line-height:1.25}
+.win{position:absolute;left:40px;right:40px;top:1170px;height:640px;background:rgba(10,14,30,.9);border:3px solid #3b4a7a;border-radius:28px;box-shadow:0 0 40px rgba(41,231,255,.25);z-index:4;overflow:hidden}
+.bar{height:56px;background:#1b2340;display:flex;align-items:center;padding:0 22px;font-size:26px;font-weight:800;color:#9fb2d6;gap:14px}
+.bar i{width:16px;height:16px;border-radius:50%;display:inline-block}
+.in{position:absolute;left:26px;right:26px;top:80px;bottom:24px}
+.field{height:76px;border-radius:38px;background:#0b0f1c;border:2px solid #3b4a7a;display:flex;align-items:center;padding:0 26px;font-size:34px;font-weight:800;color:#dfe7ff}
+.cur{display:inline-block;width:4px;height:36px;background:#dfe7ff;margin-left:4px;vertical-align:middle}
+.btn{display:inline-block;background:#ff4f8a;font-weight:800;font-size:32px;padding:12px 30px;border-radius:40px}
+.card{display:flex;gap:22px;align-items:center;background:#141a30;border-radius:20px;padding:18px;margin-top:20px}
+.box{width:150px;height:130px;flex:none;position:relative}
+.sub{position:absolute;left:60px;right:60px;top:1010px;min-height:96px;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;font-size:40px;line-height:1.3;padding:10px 24px;background:rgba(5,6,20,.84);border:3px solid rgba(255,255,255,.25);border-radius:26px;z-index:6}
+.who{position:absolute;left:80px;top:982px;font-size:26px;font-weight:800;padding:3px 16px;border-radius:12px;z-index:7;background:#29e7ff;color:#05060f}
+.note{position:absolute;right:26px;bottom:18px;font-size:21px;color:#9aa6d9;z-index:7;text-align:right}
+.quiz{position:absolute;left:60px;right:60px;top:1170px;background:rgba(10,14,30,.93);border:5px solid #ffe14d;border-radius:34px;padding:30px 36px;z-index:6;box-shadow:0 0 40px rgba(255,225,77,.45)}
+.quiz .q{font-family:'Dela Gothic One';font-size:50px;line-height:1.3}
+.opt{display:flex;gap:18px;margin-top:24px}
+.opt div{flex:1;text-align:center;font-weight:800;font-size:40px;padding:16px 0;border-radius:20px;background:#1b2340;border:3px solid #3b4a7a}
+.stat{display:flex;gap:18px}
+.stat div{flex:1;background:#141a30;border-radius:22px;padding:18px;text-align:center}
+.stat small{display:block;font-size:28px;color:#9fb2d6;font-weight:800}
+.stat b{font-family:'Dela Gothic One';font-weight:400;font-size:76px}
+.chk{font-size:44px;font-weight:800;line-height:1.9}
+.panel{position:absolute;left:60px;right:60px;border-radius:28px;padding:22px 28px;text-align:center;z-index:6;background:rgba(10,14,30,.92)}
+</style></head><body><div id="r"></div>
+<script>
+let D;window.setTL=x=>D=x;
+const cl=x=>Math.min(1,Math.max(0,x));const ease=x=>{x=cl(x);return x*x*(3-2*x)};const pop=x=>{x=cl(x);return x<=0?0:1+Math.sin(x*Math.PI)*.25*(1-x)};
+const typed=(s,k)=>s.slice(0,Math.floor(s.length*cl(k)));
+const BOX=`<svg class="box" viewBox="0 0 150 130"><rect x="10" y="30" width="130" height="92" rx="10" fill="#f4f1ea" stroke="#c9bfae" stroke-width="4"/><rect x="6" y="14" width="138" height="24" rx="6" fill="#b98a5a"/><rect x="30" y="58" width="90" height="46" rx="6" fill="none" stroke="#c9bfae" stroke-width="4"/><circle cx="30" cy="124" r="6" fill="#555"/><circle cx="120" cy="124" r="6" fill="#555"/></svg>`;
+function win(title,body){return `<div class="win"><div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>${title}</div><div class="in">${body}</div></div>`}
+const SC={
+s1:(t,s)=>`<div class="big" style="top:250px;font-size:84px;opacity:${ease((t-s)/.3)}">58回<span style="font-size:60px">押されて</span><br><span style="font-size:60px">売れたのは……</span></div>`+(t>s+1.5?`<div class="big" style="top:1150px;font-size:230px;color:#ffe14d;transform:scale(${pop((t-s-1.5)/.5)})">1件。</div>`:''),
+s2:(t,s)=>`<div class="quiz" style="transform:scale(${pop((t-s)/.45)})"><div class="q">Q. はじめて売れたのは<br>始めて<span style="color:#ffe14d">どのくらい</span>あと？</div><div class="opt"><div>① 3日後</div><div>② 約1週間後</div><div>③ 1か月後</div></div><div style="text-align:center;margin-top:20px;font-size:30px;color:#29e7ff;font-weight:800">答えは、このあと</div></div>`,
+s3:(t,s)=>{let h=`<div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.06) 0 3px,transparent 3px 9px);z-index:5;opacity:${1-ease((t-s-1.5)/.5)}"></div>`;
+ h+=`<div class="big" style="top:1180px;font-size:56px;opacity:${ease((t-s)/.3)}">さかのぼること……</div>`;
+ if(t>s+.7)h+=`<div class="big" style="top:1270px;font-size:120px;color:#29e7ff;transform:scale(${pop((t-s-.7)/.4)})">11月13日</div><div class="big" style="top:1440px;font-size:46px;opacity:${ease((t-s-1)/.3)}">アフィリエイト 1日目</div>`;return h},
+s4:(t,s)=>{const a=t-s;let b='';
+ if(a<3.4){b+=`<div class="field">🔍 ${typed('収納ボックス',(a-.2)/1.2)}${a<1.6?'<span class="cur"></span>':''}</div>`;
+  if(a>1.6)b+=`<div class="card" style="opacity:${ease((a-1.6)/.3)}">${BOX}<div><div style="font-size:32px;font-weight:800;line-height:1.35">収納ボックス<br>5面開き・キャスター付き</div><div style="margin-top:12px"><span class="btn" style="transform:scale(${a>2.4?pop((a-2.4)/.3):1});display:inline-block">${a>2.6?'✓ リンクを作りました':'リンクを作る'}</span></div></div></div>`;
+  return win('紹介リンクを作る（再現）',b)}
+ const msg='5面から出し入れできる収納ボックス。\nふたを開けずに前から取れて便利です。\n▶ リンクはこちら';
+ b+=`<div style="display:flex;gap:16px;align-items:flex-start"><div style="width:64px;height:64px;border-radius:50%;background:#29e7ff;flex:none"></div><div style="font-size:30px;line-height:1.5;font-weight:800">${typed(msg,(a-3.6)/2.6).replace(/\n/g,'<br>')}${a<6.2?'<span class="cur"></span>':''}</div></div>`;
+ b+=`<div style="position:absolute;right:0;bottom:0"><span class="btn" style="background:${a>6.4?'#28c840':'#fff'};color:${a>6.4?'#fff':'#05060f'};display:inline-block;transform:scale(${a>6.3?pop((a-6.3)/.3):1})">${a>6.4?'✓ 投稿しました':'投稿'}</span></div>`;
+ return win('Threads に投稿（再現）',b)},
+s5:(t,s)=>{const a=t-s;const d=Math.min(7,1+Math.floor(a/0.5));
+ return `<div class="panel" style="top:1180px;border:4px solid #3b4a7a"><div style="font-family:'Dela Gothic One';font-size:110px;color:#29e7ff">${d}日目</div><div class="stat" style="margin-top:14px"><div><small>押された回数</small><b>${[0,1,1,2,3,3,4][d-1]}</b></div><div><small>売れた数</small><b>0</b></div></div></div><div class="big" style="top:260px;font-size:64px;opacity:${ease((a-1)/.4)}">なかなか、売れない……</div>`},
+s6:(t,s)=>{const a=t-s;let h=`<div class="panel" style="top:1170px;border:5px solid #ffe14d;box-shadow:0 0 50px rgba(255,225,77,.6)"><div style="font-size:40px;font-weight:800">🔔 1件 売れました</div><div style="font-family:'Dela Gothic One';font-size:80px;color:#ffe14d;transform:scale(${pop(a/.5)})">A. ② 約1週間後！</div></div>`;
+ if(a>1.6)h+=`<div class="big" style="top:250px;font-size:96px;color:#ffe14d;transform:rotate(-4deg) scale(${pop((a-1.6)/.5)})">はじめての1件！</div>`;
+ if(a>2.6)h+=`<div class="panel" style="top:1500px;border:3px solid #29e7ff;opacity:${ease((a-2.6)/.3)}"><div style="font-size:40px;font-weight:800;line-height:1.5">売上 <b style="font-size:54px">14,740円</b>　紹介料 <b style="font-size:54px;color:#ffe14d">1,474円</b><br><span style="font-size:28px;color:#9fb2d6">（紹介料は未確定。楽天アフィリエイト）</span></div></div>`;return h},
+s7:(t,s)=>{const a=t-s;const c=Math.round(9+49*ease((a-.6)/3.4));
+ return `<div class="big" style="top:260px;font-size:72px;opacity:${ease(a/.3)}">そのあと……</div><div class="panel" style="top:1180px;border:4px solid #3b4a7a"><div class="stat"><div><small>押された回数</small><b style="color:#29e7ff">${c}</b></div><div><small>売れた数</small><b>1</b></div></div><div style="font-size:36px;font-weight:800;margin-top:18px">${a>1.5?'0件、0件、0件……':''}</div></div>`},
+s8:(t,s)=>{const a=t-s;const L=['投稿の時間をかえる？','写真をかえる？','文をかえる？'];
+ return `<div class="big" style="top:250px;font-size:70px;color:#ff6b8b;opacity:${ease(a/.3)}">どうやったら<br>伸びる？</div><div class="panel" style="top:1180px;text-align:left;border:4px solid #3b4a7a"><div class="chk">${L.map((x,i)=>`${a>2.2+i*.8?'<span style="color:#28c840">☑</span>':'☐'} ${x}`).join('<br>')}</div></div>`},
+s9:(t,s)=>{const a=t-s;return `<div class="big" style="top:250px;font-size:64px;opacity:${ease(a/.3)}">どうしたら伸びる？<br><span style="color:#ffe14d">コメントで教えて</span></div>
+ <div class="panel" style="top:1180px;border:4px solid #ffe14d;transform:scale(${pop((a-.4)/.4)})"><div style="font-size:46px;font-weight:800;line-height:1.45">💬 いちばん多かった方法を<br><span style="color:#ffe14d">次回、ためします</span></div></div>
+ ${a>1.6?`<div class="panel" style="top:1460px;border:4px solid #29e7ff;transform:scale(${pop((a-1.6)/.4)})"><div style="font-size:42px;font-weight:800">＋ フォローで続きを見てね</div><div style="font-size:30px;color:#c7d2ff;margin-top:6px">フォローしてくれたら、よろこぶでちゅ</div></div>`:''}`},
+s10:(t,s)=>{const a=t-s;return `<div style="position:absolute;inset:0;background:rgba(5,6,15,${.7*ease(a/.5)});z-index:5"></div>
+ <div class="big" style="top:520px;font-size:84px;text-shadow:0 0 12px #fff,0 0 34px #ff4fd8;opacity:${ease(a/.5)}">AI初心者の<br>挑戦は、続く……</div>
+ <div class="panel" style="top:900px;border:4px solid #ffe14d;opacity:${ease((a-1)/.4)}"><div style="font-size:28px;color:#ffe14d;font-weight:800">PR</div><div style="font-size:40px;font-weight:800">📦 売れた収納ボックス（楽天）</div></div>
+ <div class="panel" style="top:1110px;border:4px solid #29e7ff;opacity:${ease((a-1.4)/.4)}"><div style="font-size:28px;color:#c7d2ff;font-weight:800">AIと作った・無料</div><div style="font-size:40px;font-weight:800">🏠 家の値段、相場より高い？安い？<br>お買い得物件チェッカー</div></div>
+ <div class="big" style="top:1400px;font-size:42px;font-family:'M PLUS Rounded 1c';font-weight:800;color:#29e7ff;opacity:${ease((a-1.8)/.4)}">▶ どちらも投稿の文のリンクから</div>
+ <div class="big" style="top:1520px;font-size:34px;font-family:'M PLUS Rounded 1c';font-weight:800;color:#c7d2ff;opacity:${ease((a-2.4)/.4)}">次回：時間をかえたら、売れる？</div>`}};
+window.render=t=>{const S=D.scenes;let c=S[0];for(const x of S)if(t>=x.t0)c=x;
+ let h=`<div style="position:absolute;left:0;right:0;top:0;height:260px;background:linear-gradient(rgba(5,6,15,.85),rgba(5,6,15,0));z-index:3"></div><div class="pr">PR</div><div class="top"><div class="tag">バツイチ48歳のAI挑戦記</div><div class="ttl">アフィリエイト、はじめて売れた日</div></div>`;
+ h+=SC[c.id](t,c.t0);
+ const v=D.voices.find(x=>t>=x.t0&&t<x.t0+x.d+.3);
+ if(v&&c.id!=='s10')h+=`<div class="who">赤ちゃんのぼる（心の声）</div><div class="sub" style="font-size:${v.text.length>18?34:40}px;opacity:${ease((t-v.t0)/.2)}">${v.text}</div>`;
+ h+=`<div class="note">声・映像：AI で作成／画面は再現したイメージ</div>`;
+ document.getElementById('r').innerHTML=h};
+</script></body></html>

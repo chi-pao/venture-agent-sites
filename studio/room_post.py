@@ -1,0 +1,186 @@
+"""楽天ROOM の掲載係が使う、いつも同じ3つのコマンド（許可を1回ですませるため）。
+
+py C:/claudecode/venture-agent-sites/studio/room_post.py next   今の回で次に載せる1個を出す（無ければ「今回は0個」）
+py C:/claudecode/venture-agent-sites/studio/room_post.py next all   止まっていた日の取り返し：回ごとの数を見ず、1日10個まで続けて出す
+py C:/claudecode/venture-agent-sites/studio/room_post.py done   next で出した1個を「掲載済み」にして保存・送信
+py C:/claudecode/venture-agent-sites/studio/room_post.py skip   next で出した1個を、載せずに外す（すでにコレ！・商品ちがい・売り切れ）
+
+py C:/claudecode/venture-agent-sites/studio/room_post.py ok M73 M74 …  のぼるさんが選んだ番号を「選んだ」にする（載せるのは選んだ物だけ）
+
+2026-12-05 から：候補を20個そろえ、のぼるさんが選んだ物だけを1日10個まで載せる。
+ROOM の画面の操作はしない。候補ファイルの読み書きと、cloud-sync への保存だけ。
+"""
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent / "data"
+SYNC = DATA / "cloud-sync"
+NAME = "room_candidates.json"
+NOW = DATA / "room_now.json"  # いま載せている1個
+DAY_MAX = 10
+# 回ごとの時間と数（始まり, 終わり, 個数）。2026-12-02 の決まり：朝3・昼2・夕2・夜3。23時台の2個は、夕方の回が止まった日の取り返し用（1日10個まで）
+SLOTS = [(5, 12, 3), (12, 17, 2), (17, 21, 2), (21, 23, 3), (23, 24, 2), (0, 5, 2)]
+POSTED = re.compile(r"／ (\d\d/\d\d) (?:(\d{1,2})時 )?ROOM に掲載")
+
+
+def left_now(items, now, catch_up=False):
+    """今の回で、あと何個載せてよいか。catch_up=True（止まった日の取り返し）は、回ごとの数を見ず、1日10個までだけ見る。"""
+    start, end, quota = next(s for s in SLOTS if s[0] <= now.hour < s[1])
+    today = in_slot = 0
+    for it in items:
+        for day, hour in POSTED.findall(it.get("why", "")):
+            if day == now.strftime("%m/%d"):
+                today += 1
+                in_slot += bool(hour) and start <= int(hour) < end
+    if catch_up:
+        return max(0, DAY_MAX - today)
+    return max(0, min(quota - in_slot, DAY_MAX - today))
+
+
+# 2026-12-05 のぼるさん「同一商品の貼り付けが多いのは次から直して」
+# 「同じ会社じゃなくても、同じような商品のラインナップが多い」。
+# 商品の種類（ヘアキャッチャー・ワゴン・圧縮袋など）は、2週間に1つまで。お店は同じ日・次の日に続けない。
+KIND_WORDS = [
+    ("排水口", ("ヘアキャッチャー", "ヘアーキャッチャー", "排水口")), ("布団圧縮", ("圧縮",)),
+    ("布団カバー", ("布団カバー",)), ("掛け布団", ("掛け布団", "布団セット")), ("敷きパッド", ("敷きパッド",)),
+    ("シーツ", ("シーツ",)), ("枕カバー", ("枕カバー", "ピローケース")), ("枕", ("枕",)),
+    ("マット", ("マットレス", "ごろ寝マット")), ("毛布", ("毛布", "ブランケット", "ひざ掛け")),
+    ("チェスト", ("チェスト",)), ("ワゴン", ("ワゴン", "一時置き")), ("収納ボックス", ("収納ボックス",)),
+    ("収納ケース", ("収納ケース",)), ("照明", ("シーリングライト", "センサーライト", "ライト")),
+    ("ラグ", ("ラグ",)), ("カーテン", ("カーテン", "ブラインド")), ("スポンジ", ("スポンジ",)), ("ふきん", ("フキン", "ふきん")),
+    ("布団干し", ("布団干し",)), ("物干し", ("物干し",)), ("ごみ箱", ("ごみ箱", "ゴミ箱")), ("タオル", ("タオル",)),
+    ("暖房", ("ヒーター", "ホットカーペット")), ("床ブラシ", ("床洗い", "床ブラシ")), ("すき間ブラシ", ("隙間", "すき間")),
+    ("換気扇フィルター", ("換気扇",)), ("カビ取り", ("カビ取り",)), ("浄水", ("浄水",)), ("ハンガー", ("ハンガー",)), ("突っ張り棒", ("突っ張り",)),
+]
+
+
+def kind(it):
+    if it.get("kind"):
+        return it["kind"]
+    name = it.get("name", "")
+    return next((k for k, words in KIND_WORDS if any(w in name for w in words)), name[:10])
+
+
+def pick(wait, items, now):
+    """番号の小さい順。ただし、2週間以内に載せた物と種類が同じ物、今日・きのうと同じお店の物は後回し。"""
+    near = {now.strftime("%m/%d"), (now - timedelta(days=1)).strftime("%m/%d")}
+    weeks = {(now - timedelta(days=d)).strftime("%m/%d") for d in range(14)}
+    kinds, shops = set(), set()
+    for it in items:
+        days = {d for d, _ in POSTED.findall(it.get("why", ""))}
+        if days & weeks:
+            kinds.add(kind(it))
+        if days & near:
+            shops.add(it["itemcode"].split(":")[0])
+    order = sorted(wait, key=lambda i: int(i["no"][1:]))
+    ok = lambda i: kind(i) not in kinds and i["itemcode"].split(":")[0] not in shops
+    return next((i for i in order if ok(i)), order[0])
+
+
+def git(*a, check=True):
+    r = subprocess.run(["git", "-c", "user.name=noborog-claude",
+                        "-c", "user.email=noborog-claude@users.noreply.github.com", *a],
+                       cwd=SYNC, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if check and r.returncode:
+        raise SystemExit("保存先とのやり取りに失敗しました: " + (r.stderr or r.stdout).strip())
+    return r
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def mark(path, indent, no, status, note):
+    items = load(path)
+    for it in items:
+        if it["no"] == no and it["status"] in ("候補", "選んだ"):
+            it["status"] = status
+            it["why"] += note
+    path.write_text(json.dumps(items, ensure_ascii=False, indent=indent), encoding="utf-8", newline="\n")
+
+
+def show_next(catch_up=False):
+    git("pull", "-q", "--rebase", "--autostash")
+    items, now = load(SYNC / NAME), datetime.now()
+    # "from"（例 2026-12-26）がある物は、その日まで載せない（2026-12-07 のぼるさん「商戦が終わった後だったら OK」）
+    wait = [it for it in items if it["status"] == "選んだ" and it.get("from", "") <= f"{now:%Y-%m-%d}"]
+    rest = sum(it["status"] == "候補" for it in items)
+    if NOW.exists():
+        no = load(NOW)["no"]
+        it = next((i for i in wait if i["no"] == no), None)
+        if it:
+            print("前に出した1個の記録が、まだ済んでいません。ROOM で「すでにコレ！」と出たら done、出なければ載せてから done。")
+            print(json.dumps(it, ensure_ascii=False, indent=1))
+            return
+        NOW.unlink()
+    left = left_now(items, now, catch_up)
+    if not left or not wait:
+        print(f"今回は0個（選んだ物の残り {len(wait)}個・まだ選んでいない候補 {rest}個）")
+        return
+    it = pick(wait, items, now)
+    NOW.write_text(json.dumps({"no": it["no"]}), encoding="utf-8")
+    print(f"今回はあと{left}個。次はこれ（選んだ物の残り {len(wait)}個）")
+    print(json.dumps(it, ensure_ascii=False, indent=1))
+
+
+def finish(posted):
+    if not NOW.exists():
+        print("記録する物はありません")
+        return
+    no, now = load(NOW)["no"], datetime.now()
+    git("pull", "-q", "--rebase", "--autostash")
+    note = f"／ {now:%m/%d} {now.hour}時 ROOM に掲載" if posted else f"／ {now:%m/%d} 載せずに外した"
+    status = "掲載済み" if posted else "見送り"
+    mark(DATA / NAME, 2, no, status, note)
+    mark(SYNC / NAME, 1, no, status, note)
+    if git("diff", "--quiet", "--", NAME, check=False).returncode:
+        git("commit", "-q", "-m", f"ROOM {status} {no}", "--", NAME)
+    NOW.unlink()
+    if git("push", "-q", check=False).returncode:
+        git("pull", "-q", "--rebase", "--autostash")
+        git("push", "-q")
+    print(f"{no} を「{status}」にして送りました")
+    # 似た物の入れ替え（2026-12-11 のぼるさんの決まり）：前に載せた似た物より良い物を載せたら、前の物は ROOM から消す。
+    # 消すのは元に戻せないので、のぼるさんに知らせてから（OK をもらってから消す。または本人が消す）。
+    old = next((i.get("replaces") for i in load(SYNC / NAME) if i["no"] == no), None) if posted else None
+    if old:
+        print(f"入れ替え：前に載せた似た物 {old} を ROOM から消す番です。のぼるさんに知らせてください")
+
+
+def choose(nos):
+    """のぼるさんが選んだ番号を「選んだ」にする。"""
+    git("pull", "-q", "--rebase", "--autostash")
+    now = datetime.now()
+    for path, indent in ((DATA / NAME, 2), (SYNC / NAME, 1)):
+        items = load(path)
+        for it in items:
+            if it["no"] in nos and it["status"] == "候補":
+                it["status"] = "選んだ"
+                it["why"] += f"／ {now:%m/%d} のぼるさんが選んだ"
+        path.write_text(json.dumps(items, ensure_ascii=False, indent=indent), encoding="utf-8", newline="\n")
+    if git("diff", "--quiet", "--", NAME, check=False).returncode:
+        git("commit", "-q", "-m", "ROOM 選んだ " + " ".join(nos), "--", NAME)
+        if git("push", "-q", check=False).returncode:
+            git("pull", "-q", "--rebase", "--autostash")
+            git("push", "-q")
+    items = load(SYNC / NAME)
+    print("選んだ物：" + " ".join(i["no"] for i in items if i["status"] == "選んだ"))
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    cmd = sys.argv[1] if len(sys.argv) >= 2 else ""
+    if cmd == "ok" and len(sys.argv) > 2:
+        choose([a.upper() for a in sys.argv[2:]])
+    elif cmd == "next" and len(sys.argv) == 2:
+        show_next()
+    elif cmd == "next" and sys.argv[2:] == ["all"]:
+        show_next(catch_up=True)
+    elif cmd in ("done", "skip"):
+        finish(cmd == "done")
+    else:
+        raise SystemExit(__doc__)
