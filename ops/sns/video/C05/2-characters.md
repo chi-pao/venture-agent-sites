@@ -35,5 +35,5 @@
 
 ## 絵のファイル
 - のぼ坊（赤ちゃん社長）の元の画像：ops/sns/characters/baby-shacho.webp（横長、2026-12-11 のぼるさん）
-- 縦長に切り出した仮の版：ops/sns/characters/baby-shacho-tate.png（左の耳と頭の上が少し切れる。縦長で作り直した絵が届いたら差し替える）
+- 縦長の版（Flow の Nano Banana 3 で作り直し、2026-12-11）：ops/sns/characters/baby-shacho-tate.webp（こちらを使う。頭の上に余白あり）／予備 baby-shacho-tate-b.webp
 - ママ：ops/sns/characters/mama/
