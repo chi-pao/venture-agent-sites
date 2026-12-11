@@ -10,10 +10,13 @@ if git diff --cached --quiet; then
 fi
 git -c user.name=venture-studio -c user.email=venture-studio@users.noreply.github.com \
   commit -q -m "$msg $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')" || exit 0
-for i in 1 2 3; do
+# 2026-12-10・12-11 の21時：パソコンが ROOM の記録を1分おきに送っていて、3回ではぶつかり負けた。
+# 間をあけながら8回まで送り直す（合わせて約2分半）。
+for i in 1 2 3 4 5 6 7 8; do
   if git push -q origin HEAD:main 2>/dev/null; then exit 0; fi
+  sleep $((i * 5))
   # 手元（オーナーの判断など）で先に変わっていたら、取り込んでから送り直す（同じ所がぶつかったらクラウド側を優先）
-  git pull -q --rebase -X theirs origin main 2>/dev/null || { git rebase --abort 2>/dev/null; break; }
+  git pull -q --rebase --autostash -X theirs origin main 2>/dev/null || { git rebase --abort 2>/dev/null; break; }
 done
 echo "データの保存に失敗しました（次の保存でもう一度送ります）"
 exit 0
