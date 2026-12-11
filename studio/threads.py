@@ -351,6 +351,16 @@ def post_item(client, it):
     touch(it)
 
 
+NUMBER_RE = re.compile(r"(フォロワー|フォロー|人数).*?\d+\s*人|\d+\s*人.*?(フォロワー|フォロー)", re.S)
+
+
+def needs_number_check(it, day):
+    """フォロワーの人数を書いた投稿は、出す日に本当の数で確かめた印（checked_on が今日）がないと出さない。
+    2026-12-11、12/7 に作った「33人→36人」が、本当は67人の日にそのまま出てしまったため。"""
+    text = "\n".join(p for p in it.get("parts", []) if isinstance(p, str))
+    return bool(NUMBER_RE.search(text)) and it.get("checked_on") != day
+
+
 def run(client, items, cfg, dry=False, at=None):
     at = at or now()
     day = at.strftime("%Y-%m-%d")
@@ -368,6 +378,9 @@ def run(client, items, cfg, dry=False, at=None):
             log(f"{it['id']} は予定（{t:%m/%d %H:%M}）から時間がたちすぎたので出しませんでした")
             continue
         if it["status"] == "失敗" and it.get("tries", 0) >= 3:
+            continue
+        if needs_number_check(it, day):
+            log(f"{it['id']}：フォロワーなどの人数が入っているのに、今日（{day}）の本当の数で確かめていないので、出しませんでした")
             continue
         problems = check_rules(it["parts"], it.get("images"))
         if problems:
