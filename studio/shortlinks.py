@@ -30,8 +30,8 @@ def item_url(long_url):
 
 def make_short(page, item):
     page.goto("https://affiliate.rakuten.co.jp/freelink?u=" + quote(item, safe=""), wait_until="domcontentloaded")
-    page.wait_for_selector("#view_type_short", timeout=20000)
-    page.click("#view_type_short")
+    page.wait_for_selector("#view_type_short", state="attached", timeout=20000)
+    page.evaluate("document.getElementById('view_type_short').click()")  # 見えない丸ボタンなので JS で押す
     for _ in range(30):
         page.wait_for_timeout(500)
         v = page.evaluate("""() => [...document.querySelectorAll('textarea,input[type=text]')]
