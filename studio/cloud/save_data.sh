@@ -8,8 +8,11 @@ git add -A >/dev/null 2>&1
 if git diff --cached --quiet; then
   exit 0
 fi
-git -c user.name=venture-studio -c user.email=venture-studio@users.noreply.github.com \
-  commit -q -m "$msg $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')" || exit 0
+# 取り込み直し（rebase）でもコミットを作り直すので、名前はここで全部に効かせる。
+# 2026-12-12：commit だけに名前を付けていたため、ぶつかった時の取り込み直しが「名前がない」で毎回失敗していた。
+export GIT_AUTHOR_NAME=venture-studio GIT_AUTHOR_EMAIL=venture-studio@users.noreply.github.com
+export GIT_COMMITTER_NAME=venture-studio GIT_COMMITTER_EMAIL=venture-studio@users.noreply.github.com
+git commit -q -m "$msg $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')" || exit 0
 # 2026-12-10・12-11 の21時：パソコンが ROOM の記録を1分おきに送っていて、3回ではぶつかり負けた。
 # 間をあけながら8回まで送り直す（合わせて約2分半）。
 for i in 1 2 3 4 5 6 7 8; do
