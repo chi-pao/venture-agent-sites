@@ -41,10 +41,13 @@ def fetch(url, timeout=15):
     return out
 
 
-def limited(info, at):
-    """at の時に効いていて、期限のあるポイントアップか。"""
+EARLY = timedelta(days=1)  # 2026-12-13 のぼるさん「情報が前日に出るなら前日から変更」：始まる前の日から出してよい
+
+
+def limited(info, at, early=EARLY):
+    """at の時に、期限のあるポイントアップが効いているか、あと1日以内に始まるか。"""
     return bool(info and info["point_rate"] and info["point_rate"] > 1 and info["point_end"]
-                and info["point_start"] <= at < info["point_end"])
+                and info["point_start"] - early <= at < info["point_end"])
 
 
 def note(info, now=None):
@@ -52,8 +55,9 @@ def note(info, now=None):
     now = now or datetime.now(JST)
     if not limited(info, now):
         return ""
-    end = info["point_end"]
-    return f"ポイント{info['point_rate']}倍は {end:%m/%d %H:%M} まで（{now:%m/%d} に商品ページで確認）"
+    start, end = info["point_start"], info["point_end"]
+    when = f"{end:%m/%d %H:%M} まで" if start <= now else f"{start:%m/%d %H:%M}〜{end:%m/%d %H:%M}"
+    return f"ポイント{info['point_rate']}倍は {when}（{now:%m/%d} に商品ページで確認）"
 
 
 def for_room(item):
@@ -140,17 +144,76 @@ def swap(items, now, days=14, read=None):
     return done
 
 
+SKIP_DAYS = 14  # 同じ商品は2週間に1回（2026-12-08 の決まり）
+
+
+def reuse(items, now, days=14, read=None):
+    """2026-12-13 のぼるさん「一度投稿したものを使い回しても良い」：
+    前に出した紹介（2週間より前）の商品に、期限つきのポイントアップがあれば、その文を写して、期限の中の紹介の枠へ入れる。
+    枠にあった投稿は「候補」に戻す（時期の物・お得のある物は動かさない）。足した数を返す。"""
+    import threads as T
+    read = read or fetch
+    end = now + timedelta(days=days)
+    sched = [i for i in items if i.get("status") == "承認済み" and i.get("time")
+             and now <= datetime.fromisoformat(i["time"]) <= end]
+    soon = {(i.get("product") or {}).get("item_url") for i in items if i.get("status") == "承認済み"}
+    last = {}
+    for i in items:
+        u = (i.get("product") or {}).get("item_url")
+        if u and i.get("status") == "投稿済み" and i.get("parts"):
+            t = i.get("posted_at") or i.get("time") or ""
+            if t >= last.get(u, ({}, ""))[1]:
+                last[u] = (i, t)
+    added = 0
+    for u, (old, t) in last.items():
+        if u in soon or not t or datetime.fromisoformat(t) > now - timedelta(days=SKIP_DAYS):
+            continue
+        d = read(u)
+        if not (d and d["point_rate"] and d["point_rate"] > 1 and d["point_end"]):
+            continue
+        slots = sorted([q for q in sched if q.get("product") and limited(d, datetime.fromisoformat(q["time"]))
+                        and season_ok(q, end + timedelta(days=60)) and not q.get("deal") and not q.get("reused_from")],
+                       key=lambda q: q["time"])
+        if not slots:
+            continue
+        five = [q for q in slots if datetime.fromisoformat(q["time"]).day % 5 == 0]
+        q = (five or slots)[0]
+        when = datetime.fromisoformat(q["time"])
+        new = json.loads(json.dumps(old, ensure_ascii=False))
+        for k in ("posted_at", "post_id", "permalink", "metrics", "tries", "error", "deal"):
+            new.pop(k, None)
+        new.update(id=f"{old['id']}-R{now:%m%d}", status="承認済み", reused_from=old["id"],
+                   why=f"{old.get('why', '')}／ {now:%m/%d} お得（ポイント{d['point_rate']}倍）があるので使い回し")
+        if d["price"]:
+            new["parts"] = [re.sub(r"※\d+月\d+日時点[^\n]*", f"※{now.month}月{now.day}日時点 {d['price']:,}円〜", x) for x in new["parts"]]
+        move(new, when)
+        T.touch(new)
+        items.append(new)
+        q["status"] = "候補"
+        q.pop("time", None)
+        q["why"] = q.get("why", "") + f"／ {now:%m/%d} お得のある {old['id']} の使い回しに枠をゆずって候補に戻した"
+        T.touch(q)
+        sched.remove(q)
+        soon.add(u)
+        log({"date": f"{now:%Y-%m-%d}", "where": "threads-reuse", "id": new["id"], "time": new["time"], "other": q["id"]})
+        print(f"使い回し：{old['id']} を {when:%m/%d %H:%M} に（{q['id']} は候補に戻した）")
+        added += 1
+    return added
+
+
 def room():
     import room_post as R
     items = json.loads((R.SYNC / R.NAME).read_text(encoding="utf-8"))
-    out = {}
+    out, now = {}, datetime.now(JST)
     for it in items:
-        if it["status"] == "選んだ":
+        if it["status"] in ("選んだ", "掲載済み"):
             d = fetch(it.get("item_url", ""))
             if d and d["point_rate"] and d["point_end"]:
-                out[it["no"]] = {"rate": d["point_rate"], "start": d["point_start"].isoformat(), "end": d["point_end"].isoformat()}
+                if it["status"] == "選んだ" or limited(d, now):
+                    out[it["no"]] = {"rate": d["point_rate"], "start": d["point_start"].isoformat(), "end": d["point_end"].isoformat(),
+                                     "posted": it["status"] == "掲載済み", "name": it["name"][:30], "itemcode": it.get("itemcode", "")}
     ROOM_DEALS.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"お得のある選んだ物：{len(out)}個", " ".join(f"{k}(ポイント{v['rate']}倍〜{v['end'][5:16]})" for k, v in out.items()))
+    print(f"お得のある物：{len(out)}個", " ".join(f"{k}{'(掲載済み)' if v['posted'] else ''}(ポイント{v['rate']}倍 {v['start'][5:16]}〜{v['end'][5:16]})" for k, v in out.items()))
 
 
 def room_deal_now(no, now=None):
@@ -160,7 +223,7 @@ def room_deal_now(no, now=None):
     except Exception:
         return None
     now = now or datetime.now(JST)
-    if d and datetime.fromisoformat(d["start"]) <= now < datetime.fromisoformat(d["end"]):
+    if d and datetime.fromisoformat(d["start"]) - EARLY <= now < datetime.fromisoformat(d["end"]):
         return d["end"]
     return None
 
@@ -173,7 +236,7 @@ def threads(hours=36):
     except Exception:
         pass
     items, now = T.load_queue(), datetime.now(JST)
-    changed = swap(items, now)
+    changed = swap(items, now) + reuse(items, now)
     for it in items:
         p, t = it.get("product") or {}, it.get("time")
         if it.get("status") != "承認済み" or not p.get("item_url") or not t or not it.get("parts"):

@@ -51,5 +51,34 @@ class SwapTest(unittest.TestCase):
         self.assertEqual(D.swap([b, c], self.now, read=read), 0)
 
 
+class EarlyAndReuseTest(unittest.TestCase):
+    def setUp(self):
+        D.log = lambda e: None
+        self.now = datetime(2026, 12, 14, 8, tzinfo=J)
+        start, end = datetime(2026, 12, 15, tzinfo=J), datetime(2026, 12, 15, 23, 59, tzinfo=J)
+        self.info = {"price": 1980, "point_rate": 5, "point_start": start, "point_end": end}
+
+    def test_note_before_start(self):
+        self.assertIn("12/15 00:00〜12/15 23:59", D.note(self.info, self.now))
+        self.assertTrue(D.limited(self.info, self.now))
+        self.assertFalse(D.limited(self.info, datetime(2026, 12, 13, 23, tzinfo=J)))
+
+    def test_reuse_old_post(self):
+        old = {"id": "1120-01", "status": "投稿済み", "posted_at": "2026-11-20T10:00:00+09:00", "title": "紹介",
+               "parts": ["a", "PR｜b\n※11月20日時点 2,200円"], "product": {"item_url": "uOLD"}}
+        slot = post("S", datetime(2026, 12, 15, 10, tzinfo=J))
+        xmas = post("X", datetime(2026, 12, 14, 21, tzinfo=J), "クリスマスの飾り")
+        items = [old, slot, xmas]
+        read = lambda u: self.info if u == "uOLD" else {"price": 1, "point_rate": None, "point_start": None, "point_end": None}
+        self.assertEqual(D.reuse(items, self.now, read=read), 1)
+        new = items[-1]
+        self.assertEqual(new["reused_from"], "1120-01")
+        self.assertTrue(new["time"].startswith("2026-12-15T10"))
+        self.assertIn("12月14日時点 1,980円〜", new["parts"][1])
+        self.assertEqual(slot["status"], "候補")
+        self.assertEqual(xmas["status"], "承認済み")
+        self.assertEqual(old["status"], "投稿済み")
+
+
 if __name__ == "__main__":
     unittest.main()
