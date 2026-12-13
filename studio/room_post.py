@@ -85,7 +85,33 @@ def pick(wait, items, now):
     except Exception:
         pass
     ok = lambda i: kind(i) not in kinds and i["itemcode"].split(":")[0] not in shops
-    return next((i for i in order if ok(i)), order[0])
+    # 2026-12-14 のぼるさん「それでお願い」：Threads でその商品を出す日は、ROOM でも同じ商品を一番先に載せる（種類・お店の決まりより先）
+    today = threads_today(now)
+    same = [i for i in order if norm(i.get("item_url", "")) in today]
+    if same:
+        return same[0]
+    later = threads_today(now, later=True)  # Threads でこの先出す商品は、その日まで待つ（ほかに無ければ出す）
+    rest = [i for i in order if norm(i.get("item_url", "")) not in later] or order
+    return next((i for i in rest if ok(i)), rest[0])
+
+
+def norm(url):
+    return url.split("?")[0].rstrip("/").replace("http://", "https://")
+
+
+def threads_today(now, later=False):
+    """今日 Threads で出す（出した）紹介の商品ページ URL。later=True は明日〜14日先に出す物。読めなければ空。"""
+    try:
+        q = json.loads((SYNC / "noborog" / "threads_queue.json").read_text(encoding="utf-8"))
+        q = q if isinstance(q, list) else q.get("items", [])
+        day = now.strftime("%Y-%m-%d")
+        return {norm((i.get("product") or {}).get("item_url", "")) for i in q
+                if i.get("status") in ("承認済み", "投稿済み")
+                and (day < (i.get("time") or "")[:10] <= (now + timedelta(days=14)).strftime("%Y-%m-%d") if later
+                     else (i.get("time") or i.get("posted_at") or "")[:10] == day)
+                and (i.get("product") or {}).get("item_url")}
+    except Exception:
+        return set()
 
 
 def git(*a, check=True):
