@@ -86,7 +86,8 @@ def pick(wait, items, now):
         pass
     ok = lambda i: kind(i) not in kinds and i["itemcode"].split(":")[0] not in shops
     # 2026-12-14 のぼるさん「それでお願い」：Threads でその商品を出す日は、ROOM でも同じ商品を一番先に載せる（種類・お店の決まりより先）
-    today = threads_today(now)
+    # 2026-12-14「もしくはその前日にroomに載せて」：Threads の前の日から先に載せる（Threads を見た人が来た時に、もう ROOM にある）
+    today = threads_today(now) | threads_today(now + timedelta(days=1))
     same = [i for i in order if norm(i.get("item_url", "")) in today]
     if same:
         return same[0]
@@ -107,7 +108,7 @@ def threads_today(now, later=False):
         day = now.strftime("%Y-%m-%d")
         return {norm((i.get("product") or {}).get("item_url", "")) for i in q
                 if i.get("status") in ("承認済み", "投稿済み")
-                and (day < (i.get("time") or "")[:10] <= (now + timedelta(days=14)).strftime("%Y-%m-%d") if later
+                and ((now + timedelta(days=1)).strftime("%Y-%m-%d") < (i.get("time") or "")[:10] <= (now + timedelta(days=14)).strftime("%Y-%m-%d") if later
                      else (i.get("time") or i.get("posted_at") or "")[:10] == day)
                 and (i.get("product") or {}).get("item_url")}
     except Exception:
