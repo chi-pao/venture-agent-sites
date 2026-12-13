@@ -123,6 +123,15 @@ def show_next(catch_up=False):
         return
     it = pick(wait, items, now)
     NOW.write_text(json.dumps({"no": it["no"]}), encoding="utf-8")
+    # 2026-12-13 のぼるさん「今買うとお得…そんな情報があると買いやすい」：期限つきのポイントアップがあれば、紹介文に1行足す（出す直前に読む）
+    try:
+        import deals
+        line = deals.for_room(it)
+        if line:
+            it = dict(it, text=f"{it['text']}\n{line}")
+            deals.log({"date": f"{now:%Y-%m-%d}", "where": "room", "id": it["no"], "note": line})
+    except Exception:
+        pass
     print(f"今回はあと{left}個。次はこれ（選んだ物の残り {len(wait)}個）")
     print(json.dumps(it, ensure_ascii=False, indent=1))
 
