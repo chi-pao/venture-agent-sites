@@ -77,6 +77,13 @@ def pick(wait, items, now):
         if days & near:
             shops.add(it["itemcode"].split(":")[0])
     order = sorted(wait, key=lambda i: int(i["no"][1:]))
+    # 2026-12-13 のぼるさん「お得な物があった時は…そちらを優先」：いまポイントアップ中の物を先に（終わりが近い順）
+    try:
+        import deals
+        ends = {i["no"]: deals.room_deal_now(i["no"]) for i in order}
+        order.sort(key=lambda i: (ends[i["no"]] is None, ends[i["no"]] or ""))
+    except Exception:
+        pass
     ok = lambda i: kind(i) not in kinds and i["itemcode"].split(":")[0] not in shops
     return next((i for i in order if ok(i)), order[0])
 
