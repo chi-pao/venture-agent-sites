@@ -7,7 +7,7 @@ py C:/claudecode/venture-agent-sites/studio/room_post.py skip   next で出し�
 
 py C:/claudecode/venture-agent-sites/studio/room_post.py ok M73 M74 …  のぼるさんが選んだ番号を「選んだ」にする（載せるのは選んだ物だけ）
 
-2026-12-05 から：毎朝、新しい候補を4個出し（12/13 までは20個そろえていた）、のぼるさんが選んだ物だけを1日4個まで載せる（12/13 までは10個）。
+2026-12-05 から：候補を20個そろえ、のぼるさんが選んだ物だけを1日4個まで載せる（12/13 までは10個）。
 ROOM の画面の操作はしない。候補ファイルの読み書きと、cloud-sync への保存だけ。
 """
 import json
