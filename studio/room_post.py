@@ -1,13 +1,13 @@
 """楽天ROOM の掲載係が使う、いつも同じ3つのコマンド（許可を1回ですませるため）。
 
 py C:/claudecode/venture-agent-sites/studio/room_post.py next   今の回で次に載せる1個を出す（無ければ「今回は0個」）
-py C:/claudecode/venture-agent-sites/studio/room_post.py next all   止まっていた日の取り返し：回ごとの数を見ず、1日10個まで続けて出す
+py C:/claudecode/venture-agent-sites/studio/room_post.py next all   止まっていた日の取り返し：回ごとの数を見ず、1日6個まで続けて出す
 py C:/claudecode/venture-agent-sites/studio/room_post.py done   next で出した1個を「掲載済み」にして保存・送信
 py C:/claudecode/venture-agent-sites/studio/room_post.py skip   next で出した1個を、載せずに外す（すでにコレ！・商品ちがい・売り切れ）
 
 py C:/claudecode/venture-agent-sites/studio/room_post.py ok M73 M74 …  のぼるさんが選んだ番号を「選んだ」にする（載せるのは選んだ物だけ）
 
-2026-12-05 から：候補を20個そろえ、のぼるさんが選んだ物だけを1日10個まで載せる。
+2026-12-05 から：候補を20個そろえ、のぼるさんが選んだ物だけを1日6個まで載せる（12/13 までは10個）。
 ROOM の画面の操作はしない。候補ファイルの読み書きと、cloud-sync への保存だけ。
 """
 import json
@@ -21,14 +21,14 @@ DATA = Path(__file__).resolve().parent / "data"
 SYNC = DATA / "cloud-sync"
 NAME = "room_candidates.json"
 NOW = DATA / "room_now.json"  # いま載せている1個
-DAY_MAX = 10
-# 回ごとの時間と数（始まり, 終わり, 個数）。2026-12-02 の決まり：朝3・昼2・夕2・夜3。23時台の2個は、夕方の回が止まった日の取り返し用（1日10個まで）
-SLOTS = [(5, 12, 3), (12, 17, 2), (17, 21, 2), (21, 23, 3), (23, 24, 2), (0, 5, 2)]
+DAY_MAX = 6
+# 回ごとの時間と数（始まり, 終わり, 個数）。2026-12-13 のぼるさん「4回は続けて10個を減らしてみては」：朝2・昼1・夕1・夜2の1日6個（前は朝3・昼2・夕2・夜3の10個）。23時台は止まった日の取り返し用（1日6個まで）
+SLOTS = [(5, 12, 2), (12, 17, 1), (17, 21, 1), (21, 23, 2), (23, 24, 2), (0, 5, 2)]
 POSTED = re.compile(r"／ (\d\d/\d\d) (?:(\d{1,2})時 )?ROOM に掲載")
 
 
 def left_now(items, now, catch_up=False):
-    """今の回で、あと何個載せてよいか。catch_up=True（止まった日の取り返し）は、回ごとの数を見ず、1日10個までだけ見る。"""
+    """今の回で、あと何個載せてよいか。catch_up=True（止まった日の取り返し）は、回ごとの数を見ず、1日6個までだけ見る。"""
     start, end, quota = next(s for s in SLOTS if s[0] <= now.hour < s[1])
     today = in_slot = 0
     for it in items:
