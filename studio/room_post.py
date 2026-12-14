@@ -1,13 +1,13 @@
 """楽天ROOM の掲載係が使う、いつも同じ3つのコマンド（許可を1回ですませるため）。
 
 py C:/claudecode/venture-agent-sites/studio/room_post.py next   今の回で次に載せる1個を出す（無ければ「今回は0個」）
-py C:/claudecode/venture-agent-sites/studio/room_post.py next all   止まっていた日の取り返し：回ごとの数を見ず、1日10個まで続けて出す
+py C:/claudecode/venture-agent-sites/studio/room_post.py next all   止まっていた日の取り返し：回ごとの数を見ず、1日4個まで続けて出す
 py C:/claudecode/venture-agent-sites/studio/room_post.py done   next で出した1個を「掲載済み」にして保存・送信
 py C:/claudecode/venture-agent-sites/studio/room_post.py skip   next で出した1個を、載せずに外す（すでにコレ！・商品ちがい・売り切れ）
 
 py C:/claudecode/venture-agent-sites/studio/room_post.py ok M73 M74 …  のぼるさんが選んだ番号を「選んだ」にする（載せるのは選んだ物だけ）
 
-2026-12-05 から：候補を20個そろえ、のぼるさんが選んだ物だけを1日10個まで載せる。
+2026-12-05 から：候補を20個そろえ、のぼるさんが選んだ物だけを1日4個まで載せる（12/13 までは10個）。
 ROOM の画面の操作はしない。候補ファイルの読み書きと、cloud-sync への保存だけ。
 """
 import json
@@ -21,14 +21,14 @@ DATA = Path(__file__).resolve().parent / "data"
 SYNC = DATA / "cloud-sync"
 NAME = "room_candidates.json"
 NOW = DATA / "room_now.json"  # いま載せている1個
-DAY_MAX = 10
-# 回ごとの時間と数（始まり, 終わり, 個数）。2026-12-02 の決まり：朝3・昼2・夕2・夜3。23時台の2個は、夕方の回が止まった日の取り返し用（1日10個まで）
-SLOTS = [(5, 12, 3), (12, 17, 2), (17, 21, 2), (21, 23, 3), (23, 24, 2), (0, 5, 2)]
+DAY_MAX = 4
+# 回ごとの時間と数（始まり, 終わり, 個数）。2026-12-13 のぼるさん「4回は続けて10個を減らしてみては」：朝1・昼1・夕1・夜1の1日4個（12/13 にまず6個、同じ日に「4個にしてみよう」）（前は朝3・昼2・夕2・夜3の10個）。23時台は止まった日の取り返し用（1日4個まで）
+SLOTS = [(5, 12, 1), (12, 17, 1), (17, 21, 1), (21, 23, 1), (23, 24, 2), (0, 5, 2)]
 POSTED = re.compile(r"／ (\d\d/\d\d) (?:(\d{1,2})時 )?ROOM に掲載")
 
 
 def left_now(items, now, catch_up=False):
-    """今の回で、あと何個載せてよいか。catch_up=True（止まった日の取り返し）は、回ごとの数を見ず、1日10個までだけ見る。"""
+    """今の回で、あと何個載せてよいか。catch_up=True（止まった日の取り返し）は、回ごとの数を見ず、1日4個までだけ見る。"""
     start, end, quota = next(s for s in SLOTS if s[0] <= now.hour < s[1])
     today = in_slot = 0
     for it in items:
@@ -77,8 +77,42 @@ def pick(wait, items, now):
         if days & near:
             shops.add(it["itemcode"].split(":")[0])
     order = sorted(wait, key=lambda i: int(i["no"][1:]))
+    # 2026-12-13 のぼるさん「お得な物があった時は…そちらを優先」：いまポイントアップ中の物を先に（終わりが近い順）
+    try:
+        import deals
+        ends = {i["no"]: deals.room_deal_now(i["no"]) for i in order}
+        order.sort(key=lambda i: (ends[i["no"]] is None, ends[i["no"]] or ""))
+    except Exception:
+        pass
     ok = lambda i: kind(i) not in kinds and i["itemcode"].split(":")[0] not in shops
-    return next((i for i in order if ok(i)), order[0])
+    # 2026-12-14 のぼるさん「それでお願い」：Threads でその商品を出す日は、ROOM でも同じ商品を一番先に載せる（種類・お店の決まりより先）
+    # 2026-12-14「もしくはその前日にroomに載せて」：Threads の前の日から先に載せる（Threads を見た人が来た時に、もう ROOM にある）
+    today = threads_today(now) | threads_today(now + timedelta(days=1))
+    same = [i for i in order if norm(i.get("item_url", "")) in today]
+    if same:
+        return same[0]
+    later = threads_today(now, later=True)  # Threads でこの先出す商品は、その日まで待つ（ほかに無ければ出す）
+    rest = [i for i in order if norm(i.get("item_url", "")) not in later] or order
+    return next((i for i in rest if ok(i)), rest[0])
+
+
+def norm(url):
+    return url.split("?")[0].rstrip("/").replace("http://", "https://")
+
+
+def threads_today(now, later=False):
+    """今日 Threads で出す（出した）紹介の商品ページ URL。later=True は明日〜14日先に出す物。読めなければ空。"""
+    try:
+        q = json.loads((SYNC / "noborog" / "threads_queue.json").read_text(encoding="utf-8"))
+        q = q if isinstance(q, list) else q.get("items", [])
+        day = now.strftime("%Y-%m-%d")
+        return {norm((i.get("product") or {}).get("item_url", "")) for i in q
+                if i.get("status") in ("承認済み", "投稿済み")
+                and ((now + timedelta(days=1)).strftime("%Y-%m-%d") < (i.get("time") or "")[:10] <= (now + timedelta(days=14)).strftime("%Y-%m-%d") if later
+                     else (i.get("time") or i.get("posted_at") or "")[:10] == day)
+                and (i.get("product") or {}).get("item_url")}
+    except Exception:
+        return set()
 
 
 def git(*a, check=True):
@@ -123,6 +157,15 @@ def show_next(catch_up=False):
         return
     it = pick(wait, items, now)
     NOW.write_text(json.dumps({"no": it["no"]}), encoding="utf-8")
+    # 2026-12-13 のぼるさん「今買うとお得…そんな情報があると買いやすい」：期限つきのポイントアップがあれば、紹介文に1行足す（出す直前に読む）
+    try:
+        import deals
+        line = deals.for_room(it)
+        if line:
+            it = dict(it, text=f"{it['text']}\n{line}")
+            deals.log({"date": f"{now:%Y-%m-%d}", "where": "room", "id": it["no"], "note": line})
+    except Exception:
+        pass
     print(f"今回はあと{left}個。次はこれ（選んだ物の残り {len(wait)}個）")
     print(json.dumps(it, ensure_ascii=False, indent=1))
 

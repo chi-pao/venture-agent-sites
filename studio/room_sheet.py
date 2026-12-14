@@ -61,7 +61,7 @@ def main():
     im = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(im)
     d.text((40, 30), f"ROOMの候補 {len(items)}個（{datetime.now():%m/%d}）", font=font(48, True), fill="#17212b")
-    d.text((40, 95), "載せたい番号を送ってください。選んだ物を1日10個まで載せます。", font=font(28), fill="#5a6875")
+    d.text((40, 95), "載せたい番号を送ってください。選んだ物を1日4個まで載せます。", font=font(28), fill="#5a6875")
     for n, it in enumerate(items):
         y = head + ROW * n
         d.line((30, y, W - 30, y), fill="#d6dde3", width=2)

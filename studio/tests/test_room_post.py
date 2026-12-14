@@ -10,10 +10,23 @@ import room_post as R  # noqa: E402
 class LeftNowTest(unittest.TestCase):
     def test_catch_up_ignores_slot_but_keeps_day_max(self):
         now = datetime(2026, 12, 10, 17, 30)
-        items = [{"why": "／ 12/10 17時 ROOM に掲載"}] * 2 + [{"why": "／ 12/10 9時 ROOM に掲載"}] * 7
+        items = [{"why": "／ 12/10 17時 ROOM に掲載"}] * 1 + [{"why": "／ 12/10 9時 ROOM に掲載"}] * 2
         self.assertEqual(R.left_now(items, now), 0)
         self.assertEqual(R.left_now(items, now, catch_up=True), 1)
         self.assertEqual(R.left_now(items + [{"why": "／ 12/10 18時 ROOM に掲載"}], now, catch_up=True), 0)
+
+
+class ThreadsSameDayTest(unittest.TestCase):
+    def test_threads_item_first(self):
+        now = datetime(2026, 12, 20, 6)
+        a = {"no": "M100", "name": "a", "itemcode": "s1:1", "item_url": "https://item.rakuten.co.jp/s1/1/"}
+        b = {"no": "M331", "name": "b", "itemcode": "e-kit:ek-ssb", "item_url": "https://item.rakuten.co.jp/e-kit/ek-ssb/"}
+        old = R.threads_today
+        R.threads_today = lambda n: {"https://item.rakuten.co.jp/e-kit/ek-ssb"}
+        try:
+            self.assertEqual(R.pick([a, b], [a, b], now)["no"], "M331")
+        finally:
+            R.threads_today = old
 
 
 if __name__ == "__main__":
