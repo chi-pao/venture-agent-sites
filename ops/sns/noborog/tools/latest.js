@@ -1,0 +1,1 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage();await p.goto('https://www.threads.com/@noborog.life',{waitUntil:'domcontentloaded',timeout:60000});await p.waitForTimeout(7000);const t=await p.evaluate(()=>document.body.innerText);console.log(t.slice(0,1500));await b.close();})();
