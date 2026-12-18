@@ -90,7 +90,8 @@ def arts(item, sp, ai):
     folder = OUT / "room_card_work" / item["no"]
     folder.mkdir(parents=True, exist_ok=True)
     seed = zlib.crc32(item["no"].encode()) % 2**32 + sp.get("pick", 0)
-    before, after, prod = folder / "i_before.png", folder / "i_after.png", folder / "i_product.png"
+    before, after, prod = folder / "i_before.png", folder / "i_after.png", folder / "i_product2.png"
+    detail = folder / "i_detail.png"
     ai.start()
     who = "a cute Japanese woman in her 40s with brown hair in a messy bun, cream sweater, upper body"
     if not before.exists():
@@ -104,95 +105,168 @@ def arts(item, sp, ai):
         if not ref.exists():
             M.fetch_image(item["image"]).save(ref)
         ai.edit(ref, f"Redraw only {sp.get('product_hint', 'the main product')} as one soft pastel hand-drawn colored pencil illustration, "
-                     "centered, front view, keep its shape and colors, plain pure white background, "
+                     "centered, front view, large, vivid saturated colors, crisp clean brown outline, keep its shape, colors and label design, plain pure white background, "
                      "remove all other objects, other variations, people, words and banners.", prod, seed=seed)
-    return before, after, prod
+    if not detail.exists():
+        ai.image(f"{sp['detail_scene']}, {LOOK}", detail, width=768, height=576, art="anime", seed=seed + 7)
+    return before, after, prod, detail
+
+
+def wobbly(d, box, r, outline, width=4, fill=None, seed=0):
+    """手描き風の、少しゆれた角丸の四角。"""
+    import math
+    import random
+    rnd = random.Random(seed)
+    x0, y0, x1, y1 = box
+    pts = []
+    corners = [(x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)]
+    for cx, cy, a0 in corners:
+        for k in range(10):
+            a = math.radians(a0 + 9 * k)
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    full = []
+    for i in range(len(pts)):
+        ax, ay = pts[i]
+        bx, by = pts[(i + 1) % len(pts)]
+        n = max(1, int(math.hypot(bx - ax, by - ay) / 18))
+        for j in range(n):
+            t = j / n
+            full.append((ax + (bx - ax) * t + rnd.uniform(-1.3, 1.3), ay + (by - ay) * t + rnd.uniform(-1.3, 1.3)))
+    if fill:
+        d.polygon(full, fill=fill)
+    d.line(full + [full[0]], fill=outline, width=width, joint="curve")
+
+
+def rot_text(img, xy, text, fnt, fill, angle=-5, stroke=6):
+    from PIL import Image, ImageDraw
+    w = int(fnt.getlength(text)) + 40
+    h = fnt.size + 40
+    t = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(t).text((20, 14), text, font=fnt, fill=fill, stroke_width=stroke, stroke_fill=(255, 255, 255))
+    t = t.rotate(-angle * -1, expand=True, resample=Image.BICUBIC)
+    img.alpha_composite(t, (int(xy[0]), int(xy[1])))
+    return t.size
 
 
 def make(item, sp, ai=None):
     if ai is None:
         import threads_ai as ai
-    from PIL import Image, ImageDraw
-    before, after, prod = arts(item, sp, ai)
+    from PIL import Image, ImageDraw, ImageFilter
+    import random
+    before, after, prod, detail = arts(item, sp, ai)
     info = deals.fetch(item["item_url"]) or {}
     now = datetime.now(deals.JST)
+    seed = zlib.crc32(item["no"].encode())
 
     img = Image.new("RGBA", (S, S))
     d = ImageDraw.Draw(img)
     for x in range(S):
         t = x / S
-        d.line((x, 0, x, S), fill=(int(234 + 19 * t), int(232 - 2 * t), int(248 - 10 * t)))
+        d.line((x, 0, x, S), fill=(int(236 + 18 * t), int(234 - 4 * t), int(250 - 10 * t)))
+    rnd = random.Random(seed)
+    spark = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(spark)
+    for _ in range(0):
+        x, y, r = rnd.randrange(S), rnd.randrange(S), rnd.randrange(60, 160)
+        sd.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255, 60))
+    img.alpha_composite(spark.filter(ImageFilter.GaussianBlur(30)))
+
     # 上：困った顔（左）とうれしい顔（右）
-    img.alpha_composite(cut(before, (420, 420), fade=70), (10, 120))
-    img.alpha_composite(cut(after, (420, 420), fade=70), (S - 430, 150))
+    img.alpha_composite(cut(before, (400, 400), fade=60), (0, 118))
+    img.alpha_composite(cut(after, (400, 400), fade=60), (S - 400, 140))
     d = ImageDraw.Draw(img)
-    text_block(d, (30, 28), sp["worry"], F(HAND, 44), 420, BROWN)
-    y = 24
+    for k, ln in enumerate(sp["worry"].split("\n")):
+        rot_text(img, (34 + 26 * k, 14 + 50 * k), ln, F(HAND, 42), BROWN, angle=-3, stroke=5)
+    y = 6
     for k, ln in enumerate(sp["catch"].split("\n")[:2]):
-        fnt = F(POP, 56 if k == 0 else 70)
-        d.text((S - 40, y), ln, font=fnt, fill=BROWN if k == 0 else PINK, anchor="ra",
-               stroke_width=5, stroke_fill=(255, 255, 255))
-        y += fnt.size + 12
-    # 真ん中：商品
-    d = ImageDraw.Draw(img)
-    from PIL import ImageFilter
-    p = cut(prod, (430, 470), thresh=10)
+        fnt = F(POP, 54 if k == 0 else 74)
+        w, h = rot_text(img, (0, -999), ln, fnt, BROWN, angle=-5)  # 大きさだけ測る
+        rot_text(img, (S - w - 20 - 30 * (1 - k), y), ln, fnt, BROWN if k == 0 else PINK, angle=-5, stroke=7)
+        y += fnt.size + 6
+
+    # 真ん中：商品（白いふちのシール風・大きく）
+    p = cut(prod, (440, 500), thresh=10)
     a = p.split()[3]
     ring = a.point(lambda v: 255 if v > 40 else 0).filter(ImageFilter.MaxFilter(15))
-    sticker = Image.new("RGBA", p.size, (0, 0, 0, 0))
     edge = ring.filter(ImageFilter.MaxFilter(5))
-    sticker.paste((150, 110, 95, 255), (0, 0), edge)       # 茶色のふち
-    sticker.paste((255, 255, 255, 255), (0, 0), ring)      # 白いふち（シール風）
+    sticker = Image.new("RGBA", p.size, (0, 0, 0, 0))
+    sticker.paste((150, 110, 95, 255), (0, 0), edge)
+    sticker.paste((255, 255, 255, 255), (0, 0), ring)
     sticker.alpha_composite(p)
     shadow = Image.new("RGBA", p.size, (0, 0, 0, 0))
-    shadow.paste((120, 90, 120, 90), (0, 0), edge)
-    x0, y0 = S // 2 - p.width // 2, 470 - p.height // 2
+    shadow.paste((120, 90, 120, 80), (0, 0), edge)
+    x0, y0 = S // 2 - p.width // 2, 560 - p.height // 2
     img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(8)), (x0 + 6, y0 + 10))
     img.alpha_composite(sticker, (x0, y0))
     d = ImageDraw.Draw(img)
-    # 左：ふきだし
-    bx = (24, 560, 370, 720)
-    d.rounded_rectangle(bx, 60, fill=(255, 255, 255), outline=BROWN, width=4)
-    d.polygon([(330, 600), (395, 585), (345, 640)], fill=(255, 255, 255))
-    d.line([(330, 600), (395, 585), (348, 642)], fill=BROWN, width=4)
-    fb = F(HAND, 34)
-    lines = wrap(sp["bubble"], fb, 320)
-    yy = (bx[1] + bx[3]) // 2 - len(lines) * 24
+
+    # 左上の下：ふきだし
+    bx = (18, 470, 330, 590)
+    wobbly(d, bx, 55, BROWN, fill=(255, 255, 255), seed=seed + 1)
+    d.polygon([(300, 500), (352, 488), (316, 540)], fill=(255, 255, 255))
+    d.line([(298, 500), (352, 488), (318, 542)], fill=BROWN, width=4)
+    fb = F(HAND, 32)
+    lines = wrap(sp["bubble"], fb, 270)
+    yy = (bx[1] + bx[3]) // 2 - len(lines) * 21
     for ln in lines:
         d.text(((bx[0] + bx[2]) // 2, yy), ln, font=fb, fill=BROWN, anchor="ma")
-        yy += 48
+        yy += 42
+
+    # 左下：使う所の小窓
+    db = (18, 606, 330, 830)
+    wobbly(d, db, 22, BROWN, fill=(255, 246, 236), seed=seed + 2)
+    pic = M.fit_cover(Image.open(detail).convert("RGB"), db[2] - db[0] - 16, db[3] - db[1] - 16).convert("RGBA")
+    m = Image.new("L", pic.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, pic.width - 1, pic.height - 1), 16, fill=255)
+    pic.putalpha(m)
+    img.alpha_composite(pic, (db[0] + 8, db[1] + 8))
+    d = ImageDraw.Draw(img)
+    cap = sp["detail_caption"].split("\n")
+    for k, ln in enumerate(cap):
+        d.text((db[0] + 22, db[3] - 30 - 40 * (len(cap) - 1 - k)), ln, font=F(HAND, 30), fill=BROWN,
+               stroke_width=5, stroke_fill=(255, 255, 255), anchor="ls")
+
     # 右：チェックの箱
-    cb = (S - 390, 548, S - 24, 794)
-    d.rounded_rectangle(cb, 24, fill=(255, 245, 248), outline=(240, 180, 195), width=4)
+    cb = (S - 336, 530, S - 18, 830)
+    wobbly(d, cb, 24, (225, 150, 170), fill=(255, 243, 247), seed=seed + 3)
     fc = F(HAND, 28)
-    yy = cb[1] + 22
+    yy = cb[1] + 24
     for c in sp["checks"][:3]:
-        d.rounded_rectangle((cb[0] + 20, yy + 4, cb[0] + 50, yy + 34), 5, outline=PINK, width=4)
-        d.line([(cb[0] + 25, yy + 18), (cb[0] + 34, yy + 29), (cb[0] + 56, yy - 2)], fill=PINK, width=5)
-        yy = text_block(d, (cb[0] + 66, yy), c, fc, cb[2] - cb[0] - 86, BROWN, gap=1.2) + 10
-    # お得の帯（真ん中の下・横いっぱい）
-    deal = deal_text(info, now) or sp.get("band", "")
-    if deal:
-        fd = F(POP, 44)
-        tw = fd.getlength(deal)
-        d.rounded_rectangle(((S - tw) // 2 - 40, 804, (S + tw) // 2 + 40, 864), 30, fill=PINK)
-        d.text((S // 2, 834), deal, font=fd, fill=(255, 255, 255), anchor="mm")
-    # 下：商品名と値段
-    pb = (24, 878, S - 24, S - 24)
-    d.rounded_rectangle(pb, 30, fill=(255, 255, 255), outline=(190, 180, 230), width=5)
-    d.text((60, 896), sp["title"], font=F(HAND, 34), fill=BROWN)
+        d.rounded_rectangle((cb[0] + 18, yy + 4, cb[0] + 46, yy + 32), 5, outline=PINK, width=4)
+        d.line([(cb[0] + 23, yy + 17), (cb[0] + 32, yy + 28), (cb[0] + 54, yy - 2)], fill=PINK, width=5)
+        yy = text_block(d, (cb[0] + 62, yy), c, fc, cb[2] - cb[0] - 76, BROWN, gap=1.2) + 16
+
+    # 下：値段・お得・大きさ
+    pb = (18, 848, S - 18, S - 16)
+    wobbly(d, pb, 30, (150, 140, 200), width=5, fill=(240, 238, 252), seed=seed + 4)
+    d.polygon([(S // 2 - 22, pb[1] + 2), (S // 2, pb[1] - 22), (S // 2 + 22, pb[1] + 2)], fill=(240, 238, 252))
+    d.line([(S // 2 - 22, pb[1]), (S // 2, pb[1] - 22), (S // 2 + 22, pb[1])], fill=(150, 140, 200), width=5)
+    d.text((52, 868), sp["title"], font=F(HAND, 30), fill=BROWN)
     if info.get("price"):
-        fp = F(POP, 92)
-        d.text((60, 942), f"{info['price']:,}", font=fp, fill=(220, 40, 60))
+        fp = F(POP, 88)
+        d.text((52, 910), f"{info['price']:,}", font=fp, fill=(220, 40, 60), stroke_width=4, stroke_fill=(255, 255, 255))
         w = fp.getlength(f"{info['price']:,}")
-        d.text((76 + w, 990), "円", font=F(POP, 44), fill=(220, 40, 60))
-        d.text((140 + w, 968), f"（{now.month}/{now.day}時点\n送料などは商品ページで）", font=F(HAND, 24), fill=BROWN)
-    d.text((S - 44, S - 34), "@noborog.life", font=F(HAND, 22), fill=(150, 130, 160), anchor="rs")
-    d.rounded_rectangle((S // 2 - 70, 8, S // 2 + 70, 40), 16, fill=(255, 255, 255, 200))
-    d.text((S // 2, 24), "AIイラスト", font=F(HAND, 22), fill=(120, 100, 130), anchor="mm")
+        d.text((64 + w, 960), "円", font=F(POP, 44), fill=(220, 40, 60))
+        d.text((54, 1012), f"{now.month}/{now.day} 商品ページの値段（送料などは商品ページで）", font=F(HAND, 22), fill=BROWN)
+    deal = deal_text(info, now) or sp.get("band", "")
+    rx = 520
+    if deal:
+        fd = F(POP, 36)
+        d.rounded_rectangle((rx, 872, S - 44, 928), 28, fill=PINK)
+        d.text(((rx + S - 44) // 2, 900), deal, font=fit_font(deal, POP, 36, S - 44 - rx - 30), fill=(255, 255, 255), anchor="mm")
+    text_block(d, (rx + 6, 944), sp.get("spec", ""), F(HAND, 28), S - 60 - rx, BROWN, gap=1.25)
+    d.text((S - 40, S - 26), "@noborog.life", font=F(HAND, 20), fill=(150, 130, 160), anchor="rs")
+    d.rounded_rectangle((S // 2 - 62, 6, S // 2 + 62, 34), 14, fill=(255, 255, 255, 210))
+    d.text((S // 2, 20), "AIイラスト", font=F(HAND, 20), fill=(120, 100, 130), anchor="mm")
     out = OUT / f"ROOMカード_{item['no']}.jpg"
     img.convert("RGB").save(out, quality=93)
     return out
+
+
+def fit_font(text, path, size, width):
+    while size > 20 and F(path, size).getlength(text) > width:
+        size -= 2
+    return F(path, size)
 
 
 if __name__ == "__main__":
