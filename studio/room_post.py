@@ -1,7 +1,7 @@
 """楽天ROOM の掲載係が使う、いつも同じ3つのコマンド（許可を1回ですませるため）。
 
 py C:/claudecode/venture-agent-sites/studio/room_post.py next   今の回で次に載せる1個を出す（無ければ「今回は0個」）
-py C:/claudecode/venture-agent-sites/studio/room_post.py next all   止まっていた日の取り返し：回ごとの数を見ず、1日4個まで続けて出す
+py C:/claudecode/venture-agent-sites/studio/room_post.py next all   止まっていた日の取り返し：回ごとの数を見ず、1日10個まで続けて出す
 py C:/claudecode/venture-agent-sites/studio/room_post.py done   next で出した1個を「掲載済み」にして保存・送信
 py C:/claudecode/venture-agent-sites/studio/room_post.py skip   next で出した1個を、載せずに外す（すでにコレ！・商品ちがい・売り切れ）
 
@@ -21,9 +21,9 @@ DATA = Path(__file__).resolve().parent / "data"
 SYNC = DATA / "cloud-sync"
 NAME = "room_candidates.json"
 NOW = DATA / "room_now.json"  # いま載せている1個
-DAY_MAX = 4
+DAY_MAX = 10  # 2026-12-19 のぼるさん OK：10個に戻す（新しい数字で、4個にした後クリックが1日2.2回に下がったため）
 # 回ごとの時間と数（始まり, 終わり, 個数）。2026-12-13 のぼるさん「4回は続けて10個を減らしてみては」：朝1・昼1・夕1・夜1の1日4個（12/13 にまず6個、同じ日に「4個にしてみよう」）（前は朝3・昼2・夕2・夜3の10個）。23時台は止まった日の取り返し用（1日4個まで）
-SLOTS = [(5, 12, 1), (12, 17, 1), (17, 21, 1), (21, 23, 1), (23, 24, 2), (0, 5, 2)]
+SLOTS = [(5, 12, 3), (12, 17, 2), (17, 21, 2), (21, 23, 3), (23, 24, 4), (0, 5, 4)]
 POSTED = re.compile(r"／ (\d\d/\d\d) (?:(\d{1,2})時 )?ROOM に掲載")
 
 
