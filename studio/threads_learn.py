@@ -239,6 +239,16 @@ def collect_rakuten(page):
             shot = Path("C:/AI事業開発/noborog-room") / f"クリックの様子_{T.now():%m%d}.png"
             page.screenshot(path=str(shot), clip=box, full_page=True)
             T.log(f"クリックのグラフを撮りました: {shot}")
+        # 上の5つの数字の札（売上金額・成果報酬・クリック数・売上件数・CVR）だけ。名前の出る上の部分は入れない（12/18 のぼるさん OK）
+        tiles = page.evaluate("""() => { const rs = [...document.querySelectorAll('li')].map(li => [li, li.getBoundingClientRect()])
+            .filter(([li, r]) => /^(売上金額|成果報酬|クリック数|売上件数|CVR)/.test(li.textContent.trim()) && r.width > 300 && r.height > 90 && r.height < 220).map(([li, r]) => r);
+          if (rs.length < 5) return null;
+          const x = Math.min(...rs.map(r => r.left)), y = Math.min(...rs.map(r => r.top)), r = Math.max(...rs.map(r => r.right)), b = Math.max(...rs.map(r => r.bottom));
+          return {x: x + scrollX - 8, y: y + scrollY - 8, width: r - x + 16, height: b - y + 16}; }""")
+        if tiles and tiles["height"] < 500:
+            shot2 = Path("C:/AI事業開発/noborog-room") / f"成績の数字_{T.now():%m%d}.png"
+            page.screenshot(path=str(shot2), clip=tiles, full_page=True)
+            T.log(f"成績の数字を撮りました: {shot2}")
     except Exception as e:
         T.log(f"クリックのグラフを撮れませんでした: {str(e)[:150]}")
     data["fetched_at"] = T.now().isoformat()
