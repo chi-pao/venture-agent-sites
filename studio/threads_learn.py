@@ -231,6 +231,11 @@ def collect_rakuten(page):
         raise RuntimeError("楽天アフィリエイトにログインしていないようです（py threads_learn.py login）")
     data["fetched_at"] = T.now().isoformat()
     save(RAKUTEN_FILE, data)
+    try:  # 朝7時の同期で古く戻らないよう、取れたその場でクラウドの置き場所にも入れる
+        import threads_cloud
+        threads_cloud.push_file(_p(RAKUTEN_FILE), RAKUTEN_FILE)
+    except Exception as e:
+        T.log(f"楽天の数字をクラウドに送れませんでした: {str(e)[:150]}")
     rows = data["summary"].get("rows", {}).get("data", [])
     T.log(f"楽天：90日でクリック{sum(r['clicks'] for r in rows)}・売上{sum(r['sales'] for r in rows)}件"
           f"・成果報酬{sum(r['rewards'] for r in rows)}円")

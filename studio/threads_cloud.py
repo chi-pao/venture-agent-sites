@@ -112,6 +112,23 @@ def pull():
     return merged
 
 
+def push_file(src, name, tries=3):
+    """手元の1つのファイル（楽天の数字など）を、クラウドの置き場所の一番上に置いて送る。
+    朝7時の記録の同期が失敗すると手元の中身が古く戻るので（2026-12-11〜12-18 の楽天の数字）、
+    取れたその場で置き場所にも入れておく。"""
+    for i in range(tries):
+        _fresh()
+        shutil.copy(src, CLONE / name)
+        _git("add", name)
+        if _git("diff", "--cached", "--quiet", check=False).returncode == 0:
+            return
+        _git("-c", "user.name=noborog-local", "-c", "user.email=noborog-local@users.noreply.github.com",
+             "commit", "-q", "-m", f"{name}（手元から） {T.now():%Y-%m-%d %H:%M}")
+        if _git("push", "-q", "origin", "HEAD:main", check=False).returncode == 0:
+            return
+    raise SyncError(f"{name} を置き場所に送れませんでした（次の回にもう一度）")
+
+
 def sync(upload_token=False, tries=3):
     """クラウドの予約と手元の予約を合わせて、両方に書く。"""
     for i in range(tries):
