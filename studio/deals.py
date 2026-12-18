@@ -15,6 +15,7 @@ py C:/claudecode/venture-agent-sites/studio/deals.py room        ROOM の「選�
 import json
 import re
 import sys
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -29,11 +30,18 @@ def fetch(url, timeout=15):
     """商品ページから {price, point_rate, point_end(JST datetime か None＝ずっと)} を読む。読めなければ None。"""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        html = urllib.request.urlopen(req, timeout=timeout).read().decode("utf-8", "replace")
+        raw = urllib.request.urlopen(req, timeout=timeout).read()
     except Exception:
         return None
+    cs = re.search(rb'charset=["\']?([A-Za-z0-9_-]+)', raw[:3000])
+    try:
+        html = raw.decode(cs[1].decode() if cs else "utf-8", "replace")
+    except LookupError:
+        html = raw.decode("utf-8", "replace")
     price = re.search(r'itemprop="price" content="(\d+)"', html)
-    out = {"price": int(price[1]) if price else None, "point_rate": None, "point_end": None, "point_start": None}
+    title = re.search(r'<meta property="og:title" content="([^"]+)"', html)
+    out = {"price": int(price[1]) if price else None, "point_rate": None, "point_end": None, "point_start": None,
+           "name": title[1] if title else ""}
     m = re.search(r'"pointCampaign":\{"applicablePeriod":\{"start":"([^"]+)","end":"([^"]+)"\},"benefits":\{"pointRate":(\d+)', html)
     if m:
         start, end = (datetime.fromisoformat(x.replace("Z", "+00:00")).astimezone(JST) for x in (m[1], m[2]))
@@ -58,6 +66,44 @@ def note(info, now=None):
     start, end = info["point_start"], info["point_end"]
     when = f"{end:%m/%d %H:%M} まで" if start <= now else f"{start:%m/%d %H:%M}〜{end:%m/%d %H:%M}"
     return f"ポイント{info['point_rate']}倍は {when}（{now:%m/%d} に商品ページで確認）"
+
+
+MODEL_RE = re.compile(r"\b([A-Z]{1,6}-?[A-Z0-9]{2,}(?:-[A-Z0-9]+)?)\b")
+
+
+def yahoo_price(name, ref_price=None, timeout=15):
+    """Yahoo!ショッピングで、型番が同じ商品のいちばん安い値段（送料は含まない）。型番が無い・見つからない時は None。
+    2026-12-18 のぼるさん「セール中の商品は、楽天以外（Yahoo!ショッピング・Amazon）と比べていくら安いかを足して。AI 調べと注意書きを入れて」。
+    Amazon は自動で読むと止められるので使わない（止める仕組みはよけない）。"""
+    models = [m for m in MODEL_RE.findall(name or "") if any(c.isdigit() for c in m)]
+    if not models:
+        return None
+    model = max(models, key=len)
+    url = "https://shopping.yahoo.co.jp/search?p=" + urllib.parse.quote(model)
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        html = urllib.request.urlopen(req, timeout=timeout).read().decode("utf-8", "replace")
+    except Exception:
+        return None
+    prices = [int(m[2]) for m in re.finditer(r'"name":"([^"]{5,200})"[^{}]{0,400}?"price":(\d+)', html)
+              if re.search(r"(?<![A-Z0-9-])" + re.escape(model) + r"(?![A-Z0-9])", m[1])
+              and not re.search(r"セット|本組|個組|替え|交換用|カバーのみ|部品|中古", m[1])]
+    if ref_price:  # 別の物（部品・まとめ売り）をつかまないよう、楽天の値段の半分〜2倍の物だけ
+        prices = [x for x in prices if ref_price * 0.5 <= x <= ref_price * 2]
+    return {"model": model, "price": min(prices)} if prices else None
+
+
+def compare_line(info, now=None):
+    """セールの日に足す、値段の比べの1行。楽天の方が安い時だけ。必ず「AI 調べ」と注意書きを付ける。"""
+    now = now or datetime.now(JST)
+    if not (info and info.get("price")):
+        return ""
+    y = yahoo_price(info.get("name", ""), info["price"])
+    if not y or y["price"] <= info["price"]:
+        return ""
+    diff = y["price"] - info["price"]
+    return (f"楽天 {info['price']:,}円／Yahoo!ショッピング {y['price']:,}円〜で、約{diff:,}円の差"
+            f"（{now:%m/%d %H時}ごろ AI 調べ。送料・ポイントは別。値段はすぐ変わり、まちがっていることもあるので、リンク先で確かめてね）")
 
 
 def for_room(item):
@@ -264,6 +310,10 @@ def threads(hours=36):
         if not limited(info, at):
             continue
         line = note(info, now)
+        if sale_day(at):
+            cmp_ = compare_line(info, now)
+            if cmp_:
+                line = f"{line}\n{cmp_}"
         parts, ok = add_line(it["parts"], line)
         if ok:
             it["parts"] = parts
