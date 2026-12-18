@@ -122,6 +122,8 @@ def swap(items, now, days=14, read=None):
         slots = [q for q in posts if q is not p and now <= datetime.fromisoformat(q["time"]) < at
                  and limited(d, datetime.fromisoformat(q["time"])) and not limited(info[q["id"]], datetime.fromisoformat(q["time"]))
                  and season_ok(q, at)]
+        if recent:
+            slots = [q for q in slots if sale_day(datetime.fromisoformat(q["time"]))]
         if not slots:
             continue
         five = [q for q in slots if datetime.fromisoformat(q["time"]).day % 5 == 0]
@@ -147,9 +149,22 @@ def swap(items, now, days=14, read=None):
 SKIP_DAYS = 14  # 同じ商品は2週間に1回（2026-12-08 の決まり）
 
 
+def sale_day(dt):
+    """セールの日：5と0のつく日と、config.json の rakuten_sales（[{"start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "name": …}]）の期間。
+    2026-12-18 のぼるさん「セールや5と0のつく日の商品の投稿は対象の物を選ぶ。当たらなければ別の物に。一度 Threads に出した物・ROOM にある物でも問題ない」。"""
+    if dt.day % 5 == 0:
+        return True
+    try:
+        cfg = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    d = f"{dt:%Y-%m-%d}"
+    return any(x.get("start", "") <= d <= x.get("end", "") for x in cfg.get("rakuten_sales", []))
+
+
 def reuse(items, now, days=14, read=None):
     """2026-12-13 のぼるさん「一度投稿したものを使い回しても良い」：
-    前に出した紹介（2週間より前）の商品に、期限つきのポイントアップがあれば、その文を写して、期限の中の紹介の枠へ入れる。
+    前に出した紹介（2週間より前。セールの日の枠なら2週間以内でもよい）の商品に、期限つきのポイントアップがあれば、その文を写して、期限の中の紹介の枠へ入れる。
     枠にあった投稿は「候補」に戻す（時期の物・お得のある物は動かさない）。足した数を返す。"""
     import threads as T
     read = read or fetch
@@ -166,8 +181,9 @@ def reuse(items, now, days=14, read=None):
                 last[u] = (i, t)
     added = 0
     for u, (old, t) in last.items():
-        if u in soon or not t or datetime.fromisoformat(t) > now - timedelta(days=SKIP_DAYS):
+        if u in soon or not t:
             continue
+        recent = datetime.fromisoformat(t) > now - timedelta(days=SKIP_DAYS)  # 2週間以内に出した物は、セールの日の枠だけに使う
         d = read(u)
         if not (d and d["point_rate"] and d["point_rate"] > 1 and d["point_end"]):
             continue
