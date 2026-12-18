@@ -229,6 +229,18 @@ def collect_rakuten(page):
       return o; }""")
     if not data.get("summary"):
         raise RuntimeError("楽天アフィリエイトにログインしていないようです（py threads_learn.py login）")
+    try:  # 毎朝の「◯日目」用：クリック数のグラフだけを撮る（金額・名前は入れない）
+        page.goto("https://affiliate.rakuten.co.jp/report/", wait_until="domcontentloaded")
+        page.wait_for_timeout(4000)
+        box = page.evaluate("""() => { const h = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === 'クリック数と売上件数');
+          if (!h) return null; let e = h; while (e && !(e.getBoundingClientRect().width > 450 && e.getBoundingClientRect().height > 350)) e = e.parentElement;
+          if (!e) return null; const r = e.getBoundingClientRect(); return {x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height}; }""")
+        if box and box["width"] < 800:
+            shot = Path("C:/AI事業開発/noborog-room") / f"クリックの様子_{T.now():%m%d}.png"
+            page.screenshot(path=str(shot), clip=box, full_page=True)
+            T.log(f"クリックのグラフを撮りました: {shot}")
+    except Exception as e:
+        T.log(f"クリックのグラフを撮れませんでした: {str(e)[:150]}")
     data["fetched_at"] = T.now().isoformat()
     save(RAKUTEN_FILE, data)
     try:  # 朝7時の同期で古く戻らないよう、取れたその場でクラウドの置き場所にも入れる
