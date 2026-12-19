@@ -27,7 +27,7 @@ BROWN = (38, 52, 78)      # 文字・線（紺）
 PINK = (226, 128, 32)     # 目立たせる色（オレンジ）
 LOOK = ("soft hand-drawn illustration, colored pencil and light watercolor, Japanese manga style, "
         "dark navy line art, muted blue and green tones, plain white background, simple, no text, no letters")
-WHO = "a friendly Japanese man in his 40s with short black hair, navy knit sweater, upper body"
+WHO = "a friendly Japanese man in his 40s with short black hair, navy knit sweater, upper body, natural skin tone, no blush, no red cheeks"
 
 
 
@@ -98,11 +98,16 @@ def arts(item, sp, ai):
     ai.start()
     his = lambda t: t.replace(" her", " his").replace("She ", "He ")
     if not before.exists():
-        ai.image(f"{WHO}, {his(sp['before_scene'])}, troubled worried face, {LOOK}", before, width=768, height=768,
-                 art="anime", seed=seed)
+        ai.image(f"{WHO}, {his(sp['before_scene'])}, troubled worried face, only the person and small items, no walls, no doors, no furniture, no background objects, {LOOK}", folder / "m_before_raw.png",
+                 width=768, height=768, art="anime", seed=seed)
+        # 12/19：絵の AI はほっぺの赤みと家具を描きがちなので、もう一度きれいにする（のぼるさん「赤みが気になる」）
+        ai.edit(folder / "m_before_raw.png", "Same man, same drawing style, same pose and expression. Remove all blush and red color from his cheeks "
+                "(natural skin tone). Remove walls, shelves, furniture and door frames so the background is plain white. "
+                "Keep small black mold dots or small items if any. No text.", before, seed=seed)
     if not after.exists():
-        ai.edit(before, f"Same man, same style and white background. {his(sp['after_scene'])}. He smiles happily and relieved, "
-                        "giving a thumbs up, small blue and yellow sparkles around him. No text.", after, seed=seed)
+        ai.edit(before, f"Same man, same style and white background, natural skin tone, no blush. {his(sp['after_scene'])}. He looks relieved with a gentle, natural, "
+                        "calm smile, mouth closed or slightly open, relaxed eyebrows, hands down, not exaggerated, no thumbs up, "
+                        "only two or three tiny sparkles. No text.", after, seed=seed)
     if not prod.exists():
         ref = folder / "ref.png"
         if not ref.exists():
