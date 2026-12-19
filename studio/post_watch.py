@@ -15,8 +15,8 @@ sys.stdout.reconfigure(encoding="utf-8")
 HERE = Path(__file__).resolve().parent
 SYNC = HERE / "data" / "cloud-sync"
 LATE = timedelta(minutes=60)  # クラウドの回は予定の 30〜40 分後に動くことがあるので、60 分までは待つ
-from room_post import TIMES as _T  # noqa: E402
-ROOM_PLAN = [(h, k + 1) for k, h in enumerate(_T)]  # この時刻を過ぎたら、今日これだけ載っているはず（1回1個。2026-12-19 から）
+from room_post import PLAN as _P  # noqa: E402
+ROOM_PLAN = [(h, sum(n for _, n in _P[:k + 1])) for k, (h, _) in enumerate(_P)]  # この時刻を過ぎたら、今日これだけ載っているはず（7回で10個）
 ROOM_GRACE = timedelta(minutes=90)
 
 
