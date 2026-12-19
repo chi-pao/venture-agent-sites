@@ -22,10 +22,13 @@ from room_card import OUT, load, deal_text  # noqa: E402
 S = 1080
 POP = "C:/Windows/Fonts/HGRPP1.TTC"
 HAND = "C:/Windows/Fonts/UDDigiKyokashoN-B.ttc"
-BROWN = (110, 70, 55)
-PINK = (232, 90, 120)
-LOOK = ("soft pastel hand-drawn illustration, colored pencil and light watercolor, cute Japanese manga style, "
-        "warm brown line art, plain white background, simple, no text, no letters")
+# 12/19 のぼるさん：人物は男性、色も男性っぽく（紺・青・緑、差し色にからし色）
+BROWN = (38, 52, 78)      # 文字・線（紺）
+PINK = (226, 128, 32)     # 目立たせる色（オレンジ）
+LOOK = ("soft hand-drawn illustration, colored pencil and light watercolor, Japanese manga style, "
+        "dark navy line art, muted blue and green tones, plain white background, simple, no text, no letters")
+WHO = "a friendly Japanese man in his 40s with short black hair, navy knit sweater, upper body"
+
 
 
 def F(p, n):
@@ -90,16 +93,16 @@ def arts(item, sp, ai):
     folder = OUT / "room_card_work" / item["no"]
     folder.mkdir(parents=True, exist_ok=True)
     seed = zlib.crc32(item["no"].encode()) % 2**32 + sp.get("pick", 0)
-    before, after, prod = folder / "i_before.png", folder / "i_after.png", folder / "i_product2.png"
-    detail = folder / "i_detail.png"
+    before, after, prod = folder / "m_before.png", folder / "m_after.png", folder / "i_product2.png"
+    detail = folder / "m_detail.png"
     ai.start()
-    who = "a cute Japanese woman in her 40s with brown hair in a messy bun, cream sweater, upper body"
+    his = lambda t: t.replace(" her", " his").replace("She ", "He ")
     if not before.exists():
-        ai.image(f"{who}, {sp['before_scene']}, troubled worried face, {LOOK}", before, width=768, height=768,
+        ai.image(f"{WHO}, {his(sp['before_scene'])}, troubled worried face, {LOOK}", before, width=768, height=768,
                  art="anime", seed=seed)
     if not after.exists():
-        ai.edit(before, f"Same woman, same style and white background. {sp['after_scene']}. She smiles happily with eyes closed, "
-                        "hands on her cheeks, small pink hearts and yellow sparkles around her. No text.", after, seed=seed)
+        ai.edit(before, f"Same man, same style and white background. {his(sp['after_scene'])}. He smiles happily and relieved, "
+                        "giving a thumbs up, small blue and yellow sparkles around him. No text.", after, seed=seed)
     if not prod.exists():
         ref = folder / "ref.png"
         if not ref.exists():
@@ -108,7 +111,7 @@ def arts(item, sp, ai):
                      "centered, front view, large, vivid saturated colors, crisp clean brown outline, keep its shape, colors and label design, plain pure white background, "
                      "remove all other objects, other variations, people, words and banners.", prod, seed=seed)
     if not detail.exists():
-        ai.image(f"{sp['detail_scene']}, {LOOK}", detail, width=768, height=576, art="anime", seed=seed + 7)
+        ai.image(f"{his(sp['detail_scene'])}, {LOOK}", detail, width=768, height=576, art="anime", seed=seed + 7)
     return before, after, prod, detail
 
 
@@ -162,7 +165,7 @@ def make(item, sp, ai=None):
     d = ImageDraw.Draw(img)
     for x in range(S):
         t = x / S
-        d.line((x, 0, x, S), fill=(int(236 + 18 * t), int(234 - 4 * t), int(250 - 10 * t)))
+        d.line((x, 0, x, S), fill=(int(222 + 10 * t), int(236 + 4 * t), int(246 - 12 * t)))
     rnd = random.Random(seed)
     spark = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     sd = ImageDraw.Draw(spark)
@@ -190,11 +193,11 @@ def make(item, sp, ai=None):
     ring = a.point(lambda v: 255 if v > 40 else 0).filter(ImageFilter.MaxFilter(15))
     edge = ring.filter(ImageFilter.MaxFilter(5))
     sticker = Image.new("RGBA", p.size, (0, 0, 0, 0))
-    sticker.paste((150, 110, 95, 255), (0, 0), edge)
+    sticker.paste((70, 90, 120, 255), (0, 0), edge)
     sticker.paste((255, 255, 255, 255), (0, 0), ring)
     sticker.alpha_composite(p)
     shadow = Image.new("RGBA", p.size, (0, 0, 0, 0))
-    shadow.paste((120, 90, 120, 80), (0, 0), edge)
+    shadow.paste((60, 80, 110, 80), (0, 0), edge)
     x0, y0 = S // 2 - p.width // 2, 560 - p.height // 2
     img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(8)), (x0 + 6, y0 + 10))
     img.alpha_composite(sticker, (x0, y0))
@@ -214,7 +217,7 @@ def make(item, sp, ai=None):
 
     # 左下：使う所の小窓
     db = (18, 606, 330, 830)
-    wobbly(d, db, 22, BROWN, fill=(255, 246, 236), seed=seed + 2)
+    wobbly(d, db, 22, BROWN, fill=(240, 246, 250), seed=seed + 2)
     pic = M.fit_cover(Image.open(detail).convert("RGB"), db[2] - db[0] - 16, db[3] - db[1] - 16).convert("RGBA")
     m = Image.new("L", pic.size, 0)
     ImageDraw.Draw(m).rounded_rectangle((0, 0, pic.width - 1, pic.height - 1), 16, fill=255)
@@ -228,19 +231,19 @@ def make(item, sp, ai=None):
 
     # 右：チェックの箱
     cb = (S - 336, 530, S - 18, 830)
-    wobbly(d, cb, 24, (225, 150, 170), fill=(255, 243, 247), seed=seed + 3)
+    wobbly(d, cb, 24, (120, 170, 150), fill=(238, 248, 243), seed=seed + 3)
     fc = F(HAND, 28)
     yy = cb[1] + 24
     for c in sp["checks"][:3]:
-        d.rounded_rectangle((cb[0] + 18, yy + 4, cb[0] + 46, yy + 32), 5, outline=PINK, width=4)
-        d.line([(cb[0] + 23, yy + 17), (cb[0] + 32, yy + 28), (cb[0] + 54, yy - 2)], fill=PINK, width=5)
+        d.rounded_rectangle((cb[0] + 18, yy + 4, cb[0] + 46, yy + 32), 5, outline=(40, 130, 100), width=4)
+        d.line([(cb[0] + 23, yy + 17), (cb[0] + 32, yy + 28), (cb[0] + 54, yy - 2)], fill=(40, 130, 100), width=5)
         yy = text_block(d, (cb[0] + 62, yy), c, fc, cb[2] - cb[0] - 76, BROWN, gap=1.2) + 16
 
     # 下：値段・お得・大きさ
     pb = (18, 848, S - 18, S - 16)
-    wobbly(d, pb, 30, (150, 140, 200), width=5, fill=(240, 238, 252), seed=seed + 4)
-    d.polygon([(S // 2 - 22, pb[1] + 2), (S // 2, pb[1] - 22), (S // 2 + 22, pb[1] + 2)], fill=(240, 238, 252))
-    d.line([(S // 2 - 22, pb[1]), (S // 2, pb[1] - 22), (S // 2 + 22, pb[1])], fill=(150, 140, 200), width=5)
+    wobbly(d, pb, 30, (110, 140, 180), width=5, fill=(234, 240, 250), seed=seed + 4)
+    d.polygon([(S // 2 - 22, pb[1] + 2), (S // 2, pb[1] - 22), (S // 2 + 22, pb[1] + 2)], fill=(234, 240, 250))
+    d.line([(S // 2 - 22, pb[1]), (S // 2, pb[1] - 22), (S // 2 + 22, pb[1])], fill=(110, 140, 180), width=5)
     d.text((52, 868), sp["title"], font=F(HAND, 30), fill=BROWN)
     if info.get("price"):
         fp = F(POP, 88)
@@ -252,12 +255,12 @@ def make(item, sp, ai=None):
     rx = 520
     if deal:
         fd = F(POP, 36)
-        d.rounded_rectangle((rx, 872, S - 44, 928), 28, fill=PINK)
+        d.rounded_rectangle((rx, 872, S - 44, 928), 28, fill=(30, 70, 130))
         d.text(((rx + S - 44) // 2, 900), deal, font=fit_font(deal, POP, 36, S - 44 - rx - 30), fill=(255, 255, 255), anchor="mm")
     text_block(d, (rx + 6, 944), sp.get("spec", ""), F(HAND, 28), S - 60 - rx, BROWN, gap=1.25)
-    d.text((S - 40, S - 26), "@noborog.life", font=F(HAND, 20), fill=(150, 130, 160), anchor="rs")
+    d.text((S - 40, S - 26), "@noborog.life", font=F(HAND, 20), fill=(100, 120, 150), anchor="rs")
     d.rounded_rectangle((S // 2 - 62, 6, S // 2 + 62, 34), 14, fill=(255, 255, 255, 210))
-    d.text((S // 2, 20), "AIイラスト", font=F(HAND, 20), fill=(120, 100, 130), anchor="mm")
+    d.text((S // 2, 20), "AIイラスト", font=F(HAND, 20), fill=(80, 100, 130), anchor="mm")
     out = OUT / f"ROOMカード_{item['no']}.jpg"
     img.convert("RGB").save(out, quality=93)
     return out
