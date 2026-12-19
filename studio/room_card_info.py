@@ -99,7 +99,7 @@ def arts(item, sp, ai):
     ai.start()
     his = lambda t: t.replace(" her", " his").replace("She ", "He ")
     # 12/19 のぼるさん：毎回同じ人にする。決まったキャラクター（ops/sns/characters/room-man）の絵から描く
-    keep = ("Same man: exactly the same face, same short black hair, same navy crew-neck knit sweater, same hand-drawn manga style "
+    keep = ("Same man: exactly the same face, same short black hair, same plain navy crew-neck knit sweater with no spots or dots, same hand-drawn manga style "
             "and line art. Plain pure white background, no walls, no furniture. Natural skin tone, no blush, no red cheeks. No text. ")
     if not before.exists():
         ai.edit(CHAR / "worried.png", keep + f"Worried troubled face, one hand touching his chin. {his(sp['before_scene'])}. "
