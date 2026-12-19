@@ -7,7 +7,7 @@ py C:/claudecode/venture-agent-sites/studio/room_post.py skip   next で出し�
 
 py C:/claudecode/venture-agent-sites/studio/room_post.py ok M73 M74 …  のぼるさんが選んだ番号を「選んだ」にする（載せるのは選んだ物だけ）
 
-2026-12-05 から：候補を20個そろえ、のぼるさんが選んだ物だけを1日4個まで載せる（12/13 までは10個）。
+2026-12-05 から：のぼるさんが選んだ物だけを載せる。2026-12-19 から1日10個を、7・9・11・12・14・16・18・20・21・22時に1個ずつ。
 ROOM の画面の操作はしない。候補ファイルの読み書きと、cloud-sync への保存だけ。
 """
 import json
@@ -22,23 +22,24 @@ SYNC = DATA / "cloud-sync"
 NAME = "room_candidates.json"
 NOW = DATA / "room_now.json"  # いま載せている1個
 DAY_MAX = 10  # 2026-12-19 のぼるさん OK：10個に戻す（新しい数字で、4個にした後クリックが1日2.2回に下がったため）
-# 回ごとの時間と数（始まり, 終わり, 個数）。2026-12-13 のぼるさん「4回は続けて10個を減らしてみては」：朝1・昼1・夕1・夜1の1日4個（12/13 にまず6個、同じ日に「4個にしてみよう」）（前は朝3・昼2・夕2・夜3の10個）。23時台は止まった日の取り返し用（1日4個まで）
-SLOTS = [(5, 12, 3), (12, 17, 2), (17, 21, 2), (21, 23, 3), (23, 24, 4), (0, 5, 4)]
+# 2026-12-19 のぼるさん「10個でやるなら、時間をもっと分けて、いろんな時間で個別に出して」：
+# 1日10回、1回1個ずつ。回が止まった時は、次の回で遅れを取り返す（1回2個まで）。
+TIMES = [7, 9, 11, 12, 14, 16, 18, 20, 21, 22]
+PER_RUN = 2
 POSTED = re.compile(r"／ (\d\d/\d\d) (?:(\d{1,2})時 )?ROOM に掲載")
 
 
 def left_now(items, now, catch_up=False):
-    """今の回で、あと何個載せてよいか。catch_up=True（止まった日の取り返し）は、回ごとの数を見ず、1日4個までだけ見る。"""
-    start, end, quota = next(s for s in SLOTS if s[0] <= now.hour < s[1])
-    today = in_slot = 0
+    """今の回で、あと何個載せてよいか。今の時刻までに来た回の数（1回1個）から、今日載せた数を引く。
+    遅れていても1回2個まで（まとめて出さないため）。catch_up=True（止まった日の取り返し）は1日10個までだけ見る。"""
+    today = 0
     for it in items:
         for day, hour in POSTED.findall(it.get("why", "")):
-            if day == now.strftime("%m/%d"):
-                today += 1
-                in_slot += bool(hour) and start <= int(hour) < end
+            today += day == now.strftime("%m/%d")
     if catch_up:
         return max(0, DAY_MAX - today)
-    return max(0, min(quota - in_slot, DAY_MAX - today))
+    due = min(sum(h <= now.hour for h in TIMES), DAY_MAX)
+    return max(0, min(due - today, PER_RUN))
 
 
 # 2026-12-05 のぼるさん「同一商品の貼り付けが多いのは次から直して」
