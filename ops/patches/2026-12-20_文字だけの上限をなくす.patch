@@ -1,0 +1,16 @@
+diff --git a/studio/threads.py b/studio/threads.py
+index 75cb9bf..fe798cb 100644
+--- a/studio/threads.py
++++ b/studio/threads.py
+@@ -399,8 +399,9 @@ def run(client, items, cfg, dry=False, at=None):
+             log(f"{it['id']} は決まりに合わないので出しませんでした: {it['error']}")
+             continue
+         text = it.get("kind") == TEXT_KIND
+-        limit = cfg.get("threads_text_max_per_day", 3) if text else cfg["threads_max_per_day"]
+-        if posted_today(items, day, text) >= limit:
++        # 2026-12-20 のぼるさん「文字だけの上限は無くして」：文字だけは1日の本数で止めない（config の threads_text_max_per_day は使わない）
++        limit = None if text else cfg["threads_max_per_day"]
++        if limit is not None and posted_today(items, day, text) >= limit:
+             log(f"{it['id']}：今日はもう{'文字だけの投稿を' if text else ''}{limit}本出したので、出しませんでした")
+             continue
+         if dry:
