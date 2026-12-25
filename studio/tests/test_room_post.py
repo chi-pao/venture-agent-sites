@@ -31,3 +31,15 @@ class ThreadsSameDayTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TimeTestPlanTest(unittest.TestCase):
+    def test_rotates_morning_noon_night(self):
+        self.assertEqual(R.plan_name(datetime(2026, 12, 26, 8)), "朝")
+        self.assertEqual(R.plan_name(datetime(2026, 12, 27, 8)), "昼")
+        self.assertEqual(R.plan_name(datetime(2026, 12, 28, 8)), "夜")
+        self.assertEqual(R.plan_name(datetime(2027, 1, 9, 8)), "")
+        # 夜の日は、朝のうちは0個
+        self.assertEqual(R.left_now([], datetime(2026, 12, 28, 9, 30)), 0)
+        self.assertEqual(R.left_now([], datetime(2026, 12, 28, 20, 30)), 2)
+        self.assertEqual(R.left_now([], datetime(2026, 12, 26, 7, 30)), 2)

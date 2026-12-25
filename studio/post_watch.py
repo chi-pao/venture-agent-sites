@@ -15,8 +15,13 @@ sys.stdout.reconfigure(encoding="utf-8")
 HERE = Path(__file__).resolve().parent
 SYNC = HERE / "data" / "cloud-sync"
 LATE = timedelta(minutes=60)  # クラウドの回は予定の 30〜40 分後に動くことがあるので、60 分までは待つ
-from room_post import PLAN as _P  # noqa: E402
-ROOM_PLAN = [(h, sum(n for _, n in _P[:k + 1])) for k, (h, _) in enumerate(_P)]  # この時刻を過ぎたら、今日これだけ載っているはず（7回で10個）
+from room_post import plan_for as _plan_for  # noqa: E402
+
+
+def room_plan(now):
+    """この時刻を過ぎたら、今日これだけ載っているはず（日ごとの型で変わる）。"""
+    p = _plan_for(now)
+    return [(h, sum(n for _, n in p[:k + 1])) for k, (h, _) in enumerate(p)]
 ROOM_GRACE = timedelta(minutes=90)
 
 
@@ -64,7 +69,7 @@ def room(now):
                 hours.append(int(m.group(2)))
     wait = sum(1 for it in items if it.get("status") == "選んだ" and it.get("from", "") <= f"{now:%Y-%m-%d}")
     need = 0
-    for h, n in ROOM_PLAN:
+    for h, n in room_plan(now):
         if now >= now.replace(hour=h, minute=0, second=0) + ROOM_GRACE:
             need = n
     have = len(hours)

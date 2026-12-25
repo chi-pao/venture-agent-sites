@@ -14,7 +14,7 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -25,9 +25,25 @@ DAY_MAX = 3  # 2026-12-25 のぼるさん「一日に2個に減らしてみよ�
 # 前： 2026-12-19 のぼるさん OK：10個に戻す（新しい数字で、4個にした後クリックが1日2.2回に下がったため）
 # 2026-12-19 のぼるさん「10個でやるなら、時間をもっと分けて、いろんな時間で個別に出して」→ 同じ日「7回にしよう」：
 # 1日7回に分けて10個（回ごとの個数）。回が止まった時は、次の回で遅れを取り返す（1回3個まで）。
-# 2026-12-25 から3個：12時・20時・22時に1個ずつ（ネットで買い物をする人は20〜23時が多い、という調べから夜に2個）
-PLAN = [(12, 1), (20, 1), (22, 1)]
-TIMES = [h for h, _ in PLAN]
+# 2026-12-25 のぼるさん「どの時間がクリック数が伸びるか検証してみよう」：12/26〜1/8 は、日ごとに 朝・昼・夜 を順番に回す
+# （楽天のクリックは日ごとの数しかないので、1日の中で時間を混ぜず、日ごとに型を変えて比べる）。パソコンの回は 7・9・12・14・17・20・22時。
+PLANS = {"朝": [(7, 2), (9, 1)], "昼": [(12, 1), (14, 1), (17, 1)], "夜": [(20, 2), (22, 1)]}
+TEST_START, TEST_END = date(2026, 12, 26), date(2027, 1, 8)
+PLAN = [(12, 1), (20, 1), (22, 1)]  # ためしの期間の外
+
+
+def plan_name(now):
+    d = now.date() if hasattr(now, "date") else now
+    if TEST_START <= d <= TEST_END:
+        return "朝昼夜"[(d - TEST_START).days % 3]
+    return ""
+
+
+def plan_for(now):
+    return PLANS[plan_name(now)] if plan_name(now) else PLAN
+
+
+TIMES = sorted({h for p in list(PLANS.values()) + [PLAN] for h, _ in p})
 PER_RUN = 3
 POSTED = re.compile(r"／ (\d\d/\d\d) (?:(\d{1,2})時 )?ROOM に掲載")
 
@@ -41,7 +57,7 @@ def left_now(items, now, catch_up=False):
             today += day == now.strftime("%m/%d")
     if catch_up:
         return max(0, DAY_MAX - today)
-    due = min(sum(n for h, n in PLAN if h <= now.hour), DAY_MAX)
+    due = min(sum(n for h, n in plan_for(now) if h <= now.hour), DAY_MAX)
     return max(0, min(due - today, PER_RUN))
 
 
