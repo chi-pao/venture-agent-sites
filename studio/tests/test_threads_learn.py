@@ -156,3 +156,15 @@ class PaceTest(unittest.TestCase):
         self.assertEqual(got, T.parse_time("2030-01-03T10:00"))  # 3回で満員 → 次の日の朝10時
         got2 = T.spread_time(items[:1], new, T.parse_time(f"{day}T07:00"), 4, 3)
         self.assertEqual(got2, T.parse_time(f"{day}T14:00"))  # 枠でない7時 → 10時は埋まっている → 14時
+
+
+class SnapshotTest(unittest.TestCase):
+    def test_added_not_overwritten(self):
+        def rows(n):
+            return {"rows": {"data": [{"date": "2026-12-25", "clicks": 1}, {"date": "2026-12-26", "clicks": n}]}}
+        a = L.make_snapshot(T.parse_time("2026-12-26T09:30"), rows(2), [])
+        b = L.make_snapshot(T.parse_time("2026-12-26T12:30"), rows(5), [])
+        got = L.merge_snapshots([a], [b], [a])
+        self.assertEqual([x["clicks_by_day"]["2026-12-26"] for x in got], [2, 5])
+        changed = dict(a, clicks_by_day={})
+        self.assertEqual(L.merge_snapshots([a], [changed]), [a])  # 前の記録は書きかえない

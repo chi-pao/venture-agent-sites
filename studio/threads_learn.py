@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 PROFILE = Path("C:/AI/noborog-browser")
 OWN_FILE = "threads_metrics.json"
 RAKUTEN_FILE = "rakuten_report.json"
+SNAP_FILE = "click_snapshots.json"  # 取り込むたびに足していく（上書きしない）。置き場所では noborog/ の下
 OTHERS_FILE = "threads_others.json"
 GO_FILE = "room_entries.json"
 # 入口ごとのリンク（tools/noborog-go）。押されたらどこから来たかを数えて、楽天ROOMへ飛ばす
@@ -216,19 +217,59 @@ def open_browser(pw, headless=True):
                                                  locale="ja-JP", viewport={"width": 1280, "height": 1600})
 
 
-def collect_rakuten(page):
-    page.goto("https://affiliate.rakuten.co.jp/report/", wait_until="domcontentloaded")
-    page.wait_for_timeout(2500)
-    data = page.evaluate("""async () => { const o = {};
-      for (const k of ['summary', 'shop', 'order']) {
-        const r = await fetch('/api/report/' + k + '?duration=90');
-        const t = await r.text(); try { o[k] = JSON.parse(t); } catch (e) { o[k] = null; } }
-      const d = new Date(); d.setDate(0);  // 先月の最後の日
-      const m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-      try { o.shop_prev = await (await fetch('/api/report/shop?date=' + m + '&limit=100')).json(); } catch (e) { o.shop_prev = null; }
-      return o; }""")
-    if not data.get("summary"):
-        raise RuntimeError("楽天アフィリエイトにログインしていないようです（py threads_learn.py login）")
+def shop_clicks(page, month):
+    """その月の、お店ごとのクリック（1日からの合計）。全部のお店がそろうまでページをめくる。"""
+    rows, total = {}, None
+    for n in range(1, 11):
+        res = page.evaluate("""async ([m, n]) => { const r = await fetch('/api/report/shop?date=' + m + '&limit=100&page=' + n);
+          const t = await r.text(); try { return JSON.parse(t); } catch (e) { return null; } }""", [month, n])
+        if not res or "rows" not in res:
+            break
+        total = (res.get("totals") or {}).get("clicks")
+        before = len(rows)
+        for r in res["rows"]:
+            rows[str(r["me_id"])] = {"shop": r["shop_name"], "clicks": r.get("clicks") or 0}
+        if len(rows) == before or len(rows) >= (res.get("total") or 0):
+            break
+    if total is None:
+        return None
+    got = sum(r["clicks"] for r in rows.values())
+    out = {"month": month, "total_clicks": total,
+           "shops": sorted(rows.values(), key=lambda r: (-r["clicks"], r["shop"]))}
+    if got != total:
+        out["missing_clicks"] = total - got  # お店が分からなかった分。0 のふりをしない
+    return out
+
+
+def make_snapshot(at, summary, shops):
+    """1回分の記録。日ごとは、動きのあった日と直近7日（楽天の数は後から増えるので、前の日も毎回残す）。"""
+    rows = ((summary or {}).get("rows") or {}).get("data") or []
+    first = (at - timedelta(days=6)).strftime("%Y-%m-%d")
+    days = {r["date"]: r.get("clicks") or 0 for r in rows if r.get("clicks") or r["date"] >= first}
+    return {"fetched_at": at.isoformat(timespec="seconds"), "clicks_by_day": days, "clicks_by_shop": shops}
+
+
+def merge_snapshots(*lists):
+    """手元と置き場所の記録を、取り込んだ時刻で合わせる。前の記録は消さない・書きかえない。"""
+    out = {}
+    for items in lists:
+        for it in items:
+            out.setdefault(it["fetched_at"], it)
+    return [out[k] for k in sorted(out)]
+
+
+def save_snapshot(snap):
+    import threads_cloud
+    p = _p(SNAP_FILE)
+    # 読めない時に空から書き直すと前の記録が消えるので、load() は使わず、そのまま止まる
+    local = json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
+    save(SNAP_FILE, merge_snapshots(local, [snap]))
+    # 置き場所に送れなかった分は手元に残り、次の回でいっしょに送られる
+    n = threads_cloud.push_snapshots(p, SNAP_FILE, merge_snapshots)
+    T.log(f"クリックの記録を足しました（全部で{n}回分）")
+
+
+def take_shots(page):
     try:  # 毎朝の「◯日目」用：クリック数のグラフだけを撮る（金額・名前は入れない）
         page.goto("https://affiliate.rakuten.co.jp/report/", wait_until="domcontentloaded")
         page.wait_for_timeout(4000)
@@ -251,7 +292,33 @@ def collect_rakuten(page):
             T.log(f"成績の数字を撮りました: {shot2}")
     except Exception as e:
         T.log(f"クリックのグラフを撮れませんでした: {str(e)[:150]}")
-    data["fetched_at"] = T.now().isoformat()
+
+
+def collect_rakuten(page, shots=True):
+    page.goto("https://affiliate.rakuten.co.jp/report/", wait_until="domcontentloaded")
+    page.wait_for_timeout(2500)
+    data = page.evaluate("""async () => { const o = {};
+      for (const k of ['summary', 'shop', 'order']) {
+        const r = await fetch('/api/report/' + k + '?duration=90');
+        const t = await r.text(); try { o[k] = JSON.parse(t); } catch (e) { o[k] = null; } }
+      const d = new Date(); d.setDate(0);  // 先月の最後の日
+      const m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      try { o.shop_prev = await (await fetch('/api/report/shop?date=' + m + '&limit=100')).json(); } catch (e) { o.shop_prev = null; }
+      return o; }""")
+    if not data.get("summary"):
+        raise RuntimeError("楽天アフィリエイトにログインしていないようです（py threads_learn.py login）")
+    at = T.now()
+    months = [at.strftime("%Y-%m")]
+    if at.day <= 3:  # 月が変わってすぐは、先月の終わりの分も後から増える
+        months.append((at.replace(day=1) - timedelta(days=1)).strftime("%Y-%m"))
+    try:
+        snap = make_snapshot(at, data["summary"], [x for x in (shop_clicks(page, m) for m in months) if x])
+        save_snapshot(snap)
+    except Exception as e:
+        T.log(f"クリックの記録を足せませんでした: {str(e)[:200]}")
+    if shots:
+        take_shots(page)
+    data["fetched_at"] = at.isoformat()
     save(RAKUTEN_FILE, data)
     try:  # 朝7時の同期で古く戻らないよう、取れたその場でクラウドの置き場所にも入れる
         import threads_cloud
@@ -303,6 +370,17 @@ def collect_browser(cfg, headless=True):
                 T.log(f"{name}の数字を集められませんでした: {str(e)[:200]}")
         ctx.close()
     return errors
+
+
+def collect_clicks(headless=True):
+    """楽天のクリックだけを取り込む（1日5回の NoborogClicks。18:30 は all の中で取り込む）。"""
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        ctx = open_browser(pw, headless)
+        try:
+            collect_rakuten(ctx.pages[0] if ctx.pages else ctx.new_page(), shots=False)
+        finally:
+            ctx.close()
 
 
 def login():
@@ -473,11 +551,18 @@ def main(argv=None):
         sys.stdout = sys.stdout or sink
         sys.stderr = sys.stderr or sink
     ap = argparse.ArgumentParser(description="ノボログの成績集めと分析")
-    ap.add_argument("cmd", choices=["login", "own", "browser", "analyze", "all", "go"])
+    ap.add_argument("cmd", choices=["login", "own", "browser", "analyze", "all", "go", "clicks"])
     ap.add_argument("--show", action="store_true", help="専用ブラウザを画面に出して動かす")
     args = ap.parse_args(argv)
     if args.cmd == "login":
         return login()
+    if args.cmd == "clicks":
+        try:
+            collect_clicks(headless=not args.show)
+        except Exception as e:
+            T.log(f"楽天の数字を集められませんでした: {str(e)[:200]}")
+            return 1
+        return 0
     import threads_plan as P
     cfg = P.load_full_cfg()
     if cfg.get("threads_cloud") and args.cmd in ("own", "analyze", "all"):
@@ -521,4 +606,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

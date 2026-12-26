@@ -129,6 +129,31 @@ def push_file(src, name, tries=3):
     raise SyncError(f"{name} を置き場所に送れませんでした（次の回にもう一度）")
 
 
+def push_snapshots(src, name, merge_fn, tries=5):
+    """足していく記録を、置き場所の noborog/ に合わせて送る（置き場所にある分は消さない）。記録の数を返す。"""
+    import time
+    err = ""
+    for i in range(tries):
+        try:
+            _fresh()
+            dst = CLONE / SUB / name
+            merged = merge_fn(_read(dst, []), _read(Path(src), []))
+            dst.write_text(json.dumps(merged, ensure_ascii=False, indent=1), encoding="utf-8")
+            _git("add", f"{SUB}/{name}")
+            if _git("diff", "--cached", "--quiet", check=False).returncode == 0:
+                return len(merged)
+            _git("-c", "user.name=noborog-local", "-c", "user.email=noborog-local@users.noreply.github.com",
+                 "commit", "-q", "-m", f"楽天のクリックの記録 {T.now():%Y-%m-%d %H:%M}")
+            r = _git("push", "-q", "origin", "HEAD:main", check=False)
+            if r.returncode == 0:
+                return len(merged)
+            err = (r.stderr or "").strip()[:150]
+        except SyncError as e:  # 5分ごとの見張りと同じ時に動いた時など
+            err = str(e)
+        time.sleep(5)
+    raise SyncError(f"{name} を置き場所に送れませんでした（手元には残っています。次の回にいっしょに送ります）: {err}")
+
+
 def sync(upload_token=False, tries=3):
     """クラウドの予約と手元の予約を合わせて、両方に書く。"""
     for i in range(tries):
