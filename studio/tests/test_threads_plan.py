@@ -234,6 +234,26 @@ class MediaTest(unittest.TestCase):
         self.assertEqual(items[0]["card"]["url"], M.HOST + "/a.jpg")
         self.assertIsNone(items[1]["card"]["url"])
 
+    def test_upload_skips_missing_and_adds_shot(self):
+        """1つファイルが無くても、ほかの画像と成績のスクショは必ず置く（2026-12-27）"""
+        import threads_media as M
+        (T.DATA / "media").mkdir()
+        (T.DATA / "media" / "a.jpg").write_bytes(b"x")
+        shots = T.DATA / "shots"
+        shots.mkdir()
+        (shots / "成績の数字_1226.png").write_bytes(b"s")
+        items = [{"id": "none", "status": "承認済み", "card": {"local": "media/none.jpg", "url": None}},
+                 {"id": "a", "status": "承認済み", "card": {"local": "media/a.jpg", "url": None}}]
+        pushed = {}
+        saved, M.SHOT_DIR = M.SHOT_DIR, shots
+        try:
+            M.upload(items, {}, push=lambda st, c: pushed.update(f=sorted(p.name for p in st.iterdir())), check=lambda u, n: True)
+        finally:
+            M.SHOT_DIR = saved
+        self.assertIn("a.jpg", pushed["f"])
+        self.assertIn("seiseki-1226.png", pushed["f"])
+        self.assertIsNone(items[0]["card"]["url"])
+
     def test_card_spec_fallback(self):
         import threads_media as M
         it = {"id": "x", "kind": "毎日のおなじみ", "parts": ["おはようございます。昨日のメモ\n総合3位　トイレ\n総合27位　水"]}

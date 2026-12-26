@@ -318,6 +318,11 @@ def collect_rakuten(page, shots=True):
         T.log(f"クリックの記録を足せませんでした: {str(e)[:200]}")
     if shots:
         take_shots(page)
+        try:  # 撮ったその場で公開場所に置く（次の朝7時の「◯日目」に必ず付けるため。2026-12-27）
+            import threads_media
+            T.log(f"成績のスクショを公開しました: {threads_media.publish_shot()}")
+        except Exception as e:
+            T.log(f"⚠ 成績のスクショを公開できませんでした: {str(e)[:200]}")
     data["fetched_at"] = at.isoformat()
     save(RAKUTEN_FILE, data)
     try:  # 朝7時の同期で古く戻らないよう、取れたその場でクラウドの置き場所にも入れる
@@ -381,6 +386,32 @@ def collect_clicks(headless=True):
             collect_rakuten(ctx.pages[0] if ctx.pages else ctx.new_page(), shots=False)
         finally:
             ctx.close()
+
+
+def morning_shot(headless=True):
+    """毎朝の「◯日目」用。当日の朝に楽天の数字とスクショを一緒に取り、公開して、開けることまで確かめる。
+    2026-12-27 のぼるさん：前の日の夕方ではなく、出す日の朝に撮る（夕方の後のクリックが入らないため）。
+    撮れない時は、前に撮った一番新しい物を公開して ⚠ を出す。(今朝の物か, card) を返す。"""
+    import threads_media as M
+    from playwright.sync_api import sync_playwright
+    start, why = time.time(), ""
+    try:
+        with sync_playwright() as pw:
+            ctx = open_browser(pw, headless)
+            try:
+                collect_rakuten(ctx.pages[0] if ctx.pages else ctx.new_page())
+            finally:
+                ctx.close()
+    except Exception as e:
+        why = str(e)[:200]
+    shots = M.shot_files(1)
+    fresh = bool(shots) and shots[0][0].stat().st_mtime >= start
+    note = _p("seiseki_shot.json")
+    if not (fresh and note.exists() and note.stat().st_mtime >= start):
+        M.publish_shot()  # 撮れたのに公開だけ失敗した時や、前の日の物を使う時
+    if not fresh:
+        T.log(f"⚠ 今朝のスクショを撮れなかったので、前の物を使います（{shots[0][1] if shots else 'なし'}）{why}")
+    return fresh, json.loads(note.read_text(encoding="utf-8"))["card"]
 
 
 def login():
@@ -551,7 +582,7 @@ def main(argv=None):
         sys.stdout = sys.stdout or sink
         sys.stderr = sys.stderr or sink
     ap = argparse.ArgumentParser(description="ノボログの成績集めと分析")
-    ap.add_argument("cmd", choices=["login", "own", "browser", "analyze", "all", "go", "clicks"])
+    ap.add_argument("cmd", choices=["login", "own", "browser", "analyze", "all", "go", "clicks", "shot"])
     ap.add_argument("--show", action="store_true", help="専用ブラウザを画面に出して動かす")
     args = ap.parse_args(argv)
     if args.cmd == "login":
@@ -562,6 +593,15 @@ def main(argv=None):
         except Exception as e:
             T.log(f"楽天の数字を集められませんでした: {str(e)[:200]}")
             return 1
+        return 0
+    if args.cmd == "shot":
+        try:
+            fresh, card = morning_shot(headless=not args.show)
+        except Exception as e:
+            T.log(f"⚠ スクショを用意できませんでした: {str(e)[:200]}")
+            return 1
+        print("今朝の画像：" + ("はい" if fresh else "いいえ（前の物）"))
+        print("card: " + json.dumps(card, ensure_ascii=False))
         return 0
     import threads_plan as P
     cfg = P.load_full_cfg()

@@ -11,6 +11,7 @@
 
 使い方:
   py threads_media.py make 1117          その日の候補に、カードと動画を作る（公開はしない）
+  py threads_media.py shot               成績のスクショを公開場所に置いて、開けるか確かめる
   py threads_media.py upload             承認済みの投稿の画像・動画を公開場所に置く
 """
 import argparse
@@ -648,6 +649,37 @@ def make_for(items, video=True, ai=None):
 
 
 # ---------- 公開場所に置く ----------
+SHOT_DIR = Path("C:/AI事業開発/noborog-room")
+
+
+def shot_files(keep=3):
+    """毎朝の「◯日目」に付ける成績のスクショ（新しい順に keep 枚）。[(手元のファイル, 公開する名前)]
+    2026-12-27：撮れていたのに公開場所に上げておらず、26日・27日と文だけで出たため、公開するたびに必ず一緒に置く。"""
+    if not SHOT_DIR.exists():
+        return []
+    fs = sorted(SHOT_DIR.glob("成績の数字_????.png"), key=lambda f: f.stat().st_mtime, reverse=True)[:keep]
+    return [(f, f"seiseki-{f.stem[-4:]}.png") for f in fs]
+
+
+def publish_shot():
+    """撮った夕方のうちに公開場所に置き、開けることを確かめて URL を返す。クラウドにも URL を残す（seiseki_shot.json）。"""
+    shots = shot_files(1)
+    if not shots:
+        raise MediaError("成績のスクショがありません")
+    cfg = json.loads((HERE / "config.json").read_text(encoding="utf-8")) if (HERE / "config.json").exists() else {}
+    upload(T.load_queue(), cfg)
+    f, name = shots[0]
+    url = f"{HOST}/{name}"
+    if not _check(url, 20):
+        raise MediaError(f"公開場所で開けません: {url}")
+    note = T.DATA / "seiseki_shot.json"
+    note.write_text(json.dumps({"mmdd": f.stem[-4:], "url": url, "card": {"url": url, "shot": True},
+                                "at": T.now().isoformat()}, ensure_ascii=False, indent=1), encoding="utf-8")
+    import threads_cloud
+    threads_cloud.push_file(note, note.name)
+    return url
+
+
 def _git(args, cwd):
     return subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8")
 
@@ -662,17 +694,31 @@ def upload(items, cfg, wait_checks=20, push=None, check=None):
             m = it.get(key)
             if m and m.get("local"):
                 want.append((it, key, T.DATA / m["local"]))
-    if not want:
+    shots = shot_files()
+    if not want and not shots:
         return []
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / "site"
         stage.mkdir()
         (stage / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
         (stage / "_headers").write_text("/*\n  X-Robots-Tag: noindex\n", encoding="utf-8")
+        for f, name in shots:
+            shutil.copy(f, stage / name)
+        ready = []
         for it, key, path in want:
-            if not path.exists():
-                raise MediaError(f"{it['id']} のファイルがありません: {path.name}")
+            if not path.exists():  # 1つ無いだけで全部の公開が止まらないよう、その1つだけ飛ばす（2026-12-27）
+                old = (it.get(key) or {}).get("url") or ""
+                try:  # もう公開してある物は、今ある物を取り直して残す（置き直すと、入れなかった物は消えるため）
+                    if not old.startswith(HOST):
+                        raise MediaError("公開もまだ")
+                    with urllib.request.urlopen(urllib.request.Request(old, headers=UA), timeout=60) as r:
+                        (stage / path.name).write_bytes(r.read())
+                except Exception:
+                    T.log(f"⚠ {it['id']} のファイルがないので、これだけ飛ばしました: {path.name}")
+                continue
             shutil.copy(path, stage / path.name)
+            ready.append((it, key, path))
+        want = ready
         (push or _push)(stage, cfg)
     done = []
     for it, key, path in want:
@@ -719,6 +765,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("make"); p.add_argument("tag"); p.add_argument("--no-video", action="store_true")
     sub.add_parser("upload")
+    sub.add_parser("shot")
     a = ap.parse_args(argv)
     items = T.load_queue()
     try:
@@ -727,6 +774,8 @@ def main(argv=None):
             made = make_for(chosen, video=not a.no_video)
             T.save_queue(items)
             T.log(f"{a.tag} の画像・動画を{len(made)}件作りました")
+        elif a.cmd == "shot":
+            T.log(f"成績のスクショを公開しました: {publish_shot()}")
         else:
             cfg = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
             done = upload(items, cfg)
