@@ -388,6 +388,23 @@ def collect_clicks(headless=True):
             ctx.close()
 
 
+def place_shot(src, tries=4, wait=10):
+    """今朝撮った札の画像を、置き場所の noborog/shots/MMDD-D01.png に置いて送る（12/28 のぼるさん。毎朝6:30）。"""
+    import threads_cloud
+    name = f"{threads_cloud.SUB}/shots/{T.now():%m%d}-D01.png"
+    for i in range(tries):
+        try:
+            threads_cloud.push_file(src, name)
+            T.log(f"今朝の成績の画像を置き場所に置きました: {name}")
+            return name
+        except Exception as e:  # 5分ごとの見張りと同じ時に動いた時など
+            err = str(e)[:150]
+            if i < tries - 1:
+                time.sleep(wait)
+    T.log(f"⚠ 今朝の成績の画像を置き場所に置けませんでした: {err}")
+    return None
+
+
 def morning_shot(headless=True):
     """毎朝の「◯日目」用。当日の朝に楽天の数字とスクショを一緒に取り、公開して、開けることまで確かめる。
     2026-12-27 のぼるさん：前の日の夕方ではなく、出す日の朝に撮る（夕方の後のクリックが入らないため）。
@@ -395,17 +412,23 @@ def morning_shot(headless=True):
     import threads_media as M
     from playwright.sync_api import sync_playwright
     start, why = time.time(), ""
-    try:
-        with sync_playwright() as pw:
-            ctx = open_browser(pw, headless)
-            try:
-                collect_rakuten(ctx.pages[0] if ctx.pages else ctx.new_page())
-            finally:
-                ctx.close()
-    except Exception as e:
-        why = str(e)[:200]
+    for i in range(3):  # 専用ブラウザをほかの係が使っている時は、少し待ってもう一度
+        try:
+            with sync_playwright() as pw:
+                ctx = open_browser(pw, headless)
+                try:
+                    collect_rakuten(ctx.pages[0] if ctx.pages else ctx.new_page())
+                finally:
+                    ctx.close()
+            break
+        except Exception as e:
+            why = str(e)[:200]
+            if i < 2:
+                time.sleep(30)
     shots = M.shot_files(1)
     fresh = bool(shots) and shots[0][0].stat().st_mtime >= start
+    if fresh:  # 前の日の物は、今日の名前では置かない
+        place_shot(shots[0][0])
     note = _p("seiseki_shot.json")
     if not (fresh and note.exists() and note.stat().st_mtime >= start):
         M.publish_shot()  # 撮れたのに公開だけ失敗した時や、前の日の物を使う時

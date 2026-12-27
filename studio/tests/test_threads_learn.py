@@ -168,3 +168,21 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual([x["clicks_by_day"]["2026-12-26"] for x in got], [2, 5])
         changed = dict(a, clicks_by_day={})
         self.assertEqual(L.merge_snapshots([a], [changed]), [a])  # 前の記録は書きかえない
+
+
+class PlaceShotTest(unittest.TestCase):
+    def test_name_and_retry(self):
+        import threads_cloud
+        calls = []
+
+        def push(src, name):
+            calls.append(name)
+            if len(calls) == 1:
+                raise RuntimeError("使用中")
+        old, threads_cloud.push_file = threads_cloud.push_file, push
+        try:
+            got = L.place_shot("a.png", wait=0)
+        finally:
+            threads_cloud.push_file = old
+        self.assertEqual(got, f"noborog/shots/{T.now():%m%d}-D01.png")
+        self.assertEqual(calls, [got, got])
