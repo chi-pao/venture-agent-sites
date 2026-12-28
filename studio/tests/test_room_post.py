@@ -29,6 +29,18 @@ class ThreadsSameDayTest(unittest.TestCase):
             R.threads_today = old
 
 
+class StockTest(unittest.TestCase):
+    def test_reports_shortage(self):
+        import post_watch as W
+        now = datetime(2027, 1, 5, 7, 10)
+        full = [{"status": "承認済み", "time": f"2027-01-{d:02d}T{s}:00+09:00"} for d in (6, 7, 8) for s in W.SLOTS]
+        rooms = [{"status": "選んだ"}] * 9
+        self.assertEqual(W.stock(full, rooms, now), [])
+        out = W.stock(full[1:], rooms[:4] + [{"status": "選んだ", "from": "2027-02-01"}], now)
+        self.assertIn("1/6の10時", out[0])
+        self.assertIn("あと4個", out[1])
+
+
 if __name__ == "__main__":
     unittest.main()
 
