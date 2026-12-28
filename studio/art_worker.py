@@ -75,6 +75,20 @@ def save_state(st):
     STATE.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def refresh_deals(now):
+    """ROOM の物のお得（ポイントアップ）を1日1回読み直す。room_post.py がお得な物を先に載せるのに使う。
+    2026-12-28：毎朝の案づくりを週1回にしたので、ここで続ける。ページを読むだけで、投稿は動かさない。"""
+    f = T.DATA / "deals_room.json"
+    if f.exists() and now.timestamp() - f.stat().st_mtime < 20 * 3600:
+        return
+    try:
+        subprocess.Popen([sys.executable, str(HERE / "deals.py"), "room"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        log("ROOM の物のお得を読み直し始めました")
+    except Exception as e:
+        log(f"お得を読み直せませんでした: {str(e)[:120]}")
+
+
 def when(it):
     try:
         return datetime.fromisoformat(it["time"]).replace(tzinfo=None)
@@ -314,6 +328,9 @@ def run(dry):
         else:
             log(f"{it['id']} は2回動かしても出ていません。のぼるさんへの報告が必要です")
     save_state(st)
+
+    if not dry:
+        refresh_deals(start)
 
     # 3. 絵を作る（日付の早い順。終わった・期限切れの物は作らない）
     todo = sorted((it for it in items if needs_art(it) and when(it) and when(it) > start - LATE

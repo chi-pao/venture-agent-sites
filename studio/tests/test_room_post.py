@@ -52,6 +52,31 @@ class StockTest(unittest.TestCase):
         self.assertIn("1/6の10時", out[0])
         self.assertIn("あと4個", out[1])
 
+    def test_sale_day_rules(self):
+        """5のつく日：前の日と当日の知らせ、商品の文、前の日までの ROOM がそろっているか（2026-12-28）"""
+        import post_watch as W
+        now = datetime(2027, 1, 3, 7, 10)
+        fes = "新春ポイントアップ祭 "
+        p = lambda i, t, text, url=None: {"id": i, "status": "承認済み", "time": t + ":00+09:00", "parts": [fes + text],
+                                          "product": {"item_url": url} if url else None}
+        good = [p("a", "2027-01-04T12:00", "あしたは5のつく日"), p("b", "2027-01-05T10:00", "今日は5のつく日"),
+                p("c", "2027-01-05T15:00", "今日は5のつく日", "https://x/s/1/")]
+        room = lambda f, code="s:1": [{"no": "M1", "status": "選んだ", "from": f, "item_url": "https://x/s/1", "itemcode": code}]
+        ok = lambda q, r: [x for x in W.sale_check(q, r, now) if "1/3" not in x]
+        self.assertEqual(ok(good, room("2027-01-04")), [])
+        self.assertIn("前の日（01/04）", ok(good, room("2027-01-05"))[0])
+        self.assertIn("ROOM にありません", ok(good, [])[0])
+        self.assertIn("itemcode", ok(good, room("2027-01-04", ""))[0])
+        self.assertIn("前の日のお知らせ", ok(good[1:], room("2027-01-04"))[0])
+        self.assertIn("当日のお知らせ", ok([good[0], good[2]], room("2027-01-04"))[0])
+
+    def test_sale_news(self):
+        """公式ページから「終了しました」が消えた時だけ知らせる"""
+        import post_watch as W
+        now = datetime(2027, 1, 4, 7, 10)
+        self.assertEqual(W.sale_news(now, read=lambda u: "お買い物マラソンは終了しました"), [])
+        self.assertIn("お買い物マラソン", W.sale_news(now, read=lambda u: "お買い物マラソン 1/9 20:00〜")[0])
+
 
 if __name__ == "__main__":
     unittest.main()

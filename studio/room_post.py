@@ -105,7 +105,7 @@ def pick(wait, items, now):
         if days & weeks:
             kinds.add(kind(it))
         if days & near:
-            shops.add(it["itemcode"].split(":")[0])
+            shops.add((it.get("itemcode") or "").split(":")[0])
     order = sorted(wait, key=lambda i: int(i["no"][1:]))
     # 2026-12-13 のぼるさん「お得な物があった時は…そちらを優先」：いまポイントアップ中の物を先に（終わりが近い順）
     try:
@@ -114,7 +114,7 @@ def pick(wait, items, now):
         order.sort(key=lambda i: (ends[i["no"]] is None, ends[i["no"]] or ""))
     except Exception:
         pass
-    ok = lambda i: kind(i) not in kinds and i["itemcode"].split(":")[0] not in shops
+    ok = lambda i: kind(i) not in kinds and (i.get("itemcode") or "-").split(":")[0] not in shops
     # 2026-12-14 のぼるさん「それでお願い」：Threads でその商品を出す日は、ROOM でも同じ商品を一番先に載せる（種類・お店の決まりより先）
     # 2026-12-14「もしくはその前日にroomに載せて」：Threads の前の日から先に載せる（Threads を見た人が来た時に、もう ROOM にある）
     today = threads_today(now) | threads_today(now + timedelta(days=1))

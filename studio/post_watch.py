@@ -3,12 +3,14 @@
 py C:/claudecode/venture-agent-sites/studio/post_watch.py
 Threads の予約（cloud-sync の threads_queue.json）と、楽天ROOM の今日の掲載（room_candidates.json）を見て、
 時間どおりに出ていない物だけを日本語で出す。なければ「問題なし」。予約は書きかえない。
-投稿する物があと3日分を切ったら【不足】も出す（1日1回。2026-12-28）。
+投稿する物があと3日分を切った時、お得の日（5と0のつく日・1日・セール）の知らせや ROOM が抜けている時は【不足】も出す（1日1回。2026-12-28）。
+post_watch.py sale で、お得の日を2週間先まで確かめる。
 """
 import json
 import re
 import subprocess
 import sys
+import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -103,13 +105,102 @@ def stock(queue, rooms, now):
     return out
 
 
+DAY_NAMES = {5: "5のつく日", 0: "0のつく日"}
+
+
+def sale_names(day):
+    """その日がお得の日なら [(呼び名, 文にあるはずの言葉, 前の日と当日の知らせがいる日か)]。
+    5と0のつく日・1日（ワンダフルデー）・config.json のセール（知らせは始まる日だけ。商品の文には期間中ずっと入れる）。"""
+    out = []
+    if day.day == 1:
+        out.append(("ワンダフルデー", r"ワンダフルデー", True))
+    elif day.day % 5 == 0:
+        n = DAY_NAMES[day.day % 10]
+        out.append((n, f"[{n[0]}{'５' if n[0] == '5' else '０'}]のつく", True))
+    try:
+        cfg = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
+    except Exception:
+        cfg = {}
+    for x in cfg.get("rakuten_sales", []):
+        if x.get("start", "") <= f"{day:%Y-%m-%d}" <= x.get("end", ""):
+            name = re.sub(r"（.*", "", x["name"])
+            out.append((name, re.escape(name.replace("楽天", "")), x["start"] == f"{day:%Y-%m-%d}"))
+    return out
+
+
+def sale_check(queue, rooms, now, days=3):
+    """お得の日の決まりが守られているか（2026-12-28 のぼるさん「それは守ってね」）：
+    ①前の日と当日に知らせがある ②当日の商品の投稿に、その日の事が書いてある ③その商品が、Threads に出る前に ROOM に載る。"""
+    out = []
+    url = lambda u: (u or "").split("?")[0].rstrip("/")
+    on = lambda d: [it for it in queue if it.get("status") in ("承認済み", "投稿済み") and (it.get("time") or "")[:10] == f"{d:%Y-%m-%d}"]
+    text = lambda it: "\n".join(it.get("parts") or [])
+    for n in range(0, days + 1):
+        day = now + timedelta(days=n)
+        names, posts = sale_names(day), on(day)
+        for name, word, tell in names:
+            label = f"{day.month}/{day.day}（{name}）"
+            if tell and n and not any(re.search(word, text(i)) for i in on(day - timedelta(days=1))):
+                out.append(f"【不足】お得の日：{label}の前の日のお知らせがありません")
+            if tell and not any(re.search(word, text(i)) for i in posts if not i.get("product")):
+                out.append(f"【不足】お得の日：{label}の当日のお知らせがありません")
+            goods = [i for i in posts if i.get("product")]
+            if not goods:
+                out.append(f"【不足】お得の日：{label}に、商品の紹介がありません")
+            for i in goods:
+                if not re.search(word, text(i)):
+                    out.append(f"【不足】お得の日：{label}の商品の投稿 {i['id']} に、その日の事が書いてありません")
+        for i in posts:  # お得の日でなくても、Threads の商品は前の日までに ROOM に
+            u = url((i.get("product") or {}).get("item_url"))
+            if not u or i.get("status") != "承認済み":
+                continue
+            same = [r for r in rooms if url(r.get("item_url")) == u]
+            if any(r["status"] == "掲載済み" for r in same):
+                continue
+            if any(r["status"] == "選んだ" and not r.get("itemcode") for r in same):
+                out.append(f"【不足】楽天ROOM：{same[0]['no']} に商品番号（itemcode）がなく、載せられません")
+            ready = [r for r in same if r["status"] == "選んだ"]
+            if not ready:
+                out.append(f"【不足】楽天ROOM：{day.month}/{day.day} に Threads で出す商品（{i['id']}）が、ROOM にありません")
+            elif all((r.get("from") or "") > f"{day - timedelta(days=1):%Y-%m-%d}" for r in ready):
+                out.append(f"【不足】楽天ROOM：{ready[0]['no']} は、Threads で出す前の日（{day - timedelta(days=1):%m/%d}）までに載る予定になっていません")
+    return out
+
+
+SALE_PAGES = {"お買い物マラソン": "https://event.rakuten.co.jp/campaign/point-up/marathon/",
+              "スーパーSALE": "https://event.rakuten.co.jp/campaign/supersale/",
+              "大感謝祭": "https://event.rakuten.co.jp/campaign/thanks/"}
+
+
+def sale_news(now, read=None):
+    """公式ページから「終了しました」が消えたら、次のセールが出たしるし。config.json にまだ無ければ知らせる。"""
+    def fetch(u):
+        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as r:
+            return r.read().decode("utf-8", "ignore")
+    try:
+        sales = json.loads((HERE / "config.json").read_text(encoding="utf-8")).get("rakuten_sales", [])
+    except Exception:
+        sales = []
+    out = []
+    for name, u in SALE_PAGES.items():
+        try:
+            html = (read or fetch)(u)
+        except Exception:
+            continue
+        known = any(name in x["name"] and x.get("end", "") >= f"{now:%Y-%m-%d}" for x in sales)
+        if name in html and "終了しました" not in html and not known:
+            out.append(f"【不足】お得の日：{name}の公式ページが新しくなりました。日程を確かめて、config.json と前の日・当日の投稿に入れてください（{u}）")
+    return out
+
+
 def stock_once(now):
     """不足の知らせは1日1回だけ（同じ事を何度も送らない）。"""
     day = f"{now:%Y-%m-%d}"
     if TOLD.exists() and json.loads(TOLD.read_text(encoding="utf-8")).get("day") == day:
         return []
-    out = stock(json.loads((SYNC / "noborog" / "threads_queue.json").read_text(encoding="utf-8")),
-                json.loads((SYNC / "room_candidates.json").read_text(encoding="utf-8")), now)
+    q = json.loads((SYNC / "noborog" / "threads_queue.json").read_text(encoding="utf-8"))
+    r = json.loads((SYNC / "room_candidates.json").read_text(encoding="utf-8"))
+    out = stock(q, r, now) + sale_check(q, r, now) + sale_news(now)
     if out:
         TOLD.write_text(json.dumps({"day": day}), encoding="utf-8")
     return out
@@ -118,6 +209,11 @@ def stock_once(now):
 def main():
     subprocess.run(["git", "-C", str(SYNC), "pull", "-q", "--rebase", "--autostash"], capture_output=True)
     now = datetime.now()
+    if sys.argv[1:] == ["sale"]:  # 週の案づくりで、2週間先までお得の日の決まりを確かめる
+        out = sale_check(json.loads((SYNC / "noborog" / "threads_queue.json").read_text(encoding="utf-8")),
+                         json.loads((SYNC / "room_candidates.json").read_text(encoding="utf-8")), now, days=14) + sale_news(now)
+        print("\n".join(out) or "お得の日：2週間先まで、知らせ・商品・ROOM ともそろっています")
+        return
     out = threads(now) + room(now) + stock_once(now)
     print("\n".join(out) if out else f"問題なし（{now:%m/%d %H:%M} 時点。Threads・楽天ROOM とも時間どおり）")
 
