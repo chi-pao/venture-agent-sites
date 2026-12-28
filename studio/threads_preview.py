@@ -103,9 +103,18 @@ def scrape_product(item_url):
             "postage": 0 if "送料無料" in name else None}
 
 
-def og_info(url, cache):
+AFF_RE = re.compile(r"^https?://(a\.r10\.to|(hb|pt)\.afl\.rakuten\.co\.jp)/")
+
+
+def og_info(url, cache, item_url=None):
+    """リンクカードの材料。楽天のアフィリエイトのリンク（a.r10.to など）は開かない。開くと自分たちのクリックに
+    数えられ、本当のクリック数がわからなくなるため（2026-12-28 のぼるさん）。商品ページの住所があれば、そちらを読む。"""
     if url in cache:
         return cache[url]
+    if AFF_RE.match(url):
+        if item_url and not AFF_RE.match(item_url):
+            return {**og_info(item_url, cache), "url": url}
+        return {"url": url, "error": "アフィリエイトのリンクなので開かない"}
     info = {"url": url}
     try:
         final, cs, raw = _get(url)
@@ -193,7 +202,7 @@ def item_html(it, cache, icon):
     posts = []
     for i, part in enumerate(it["parts"]):
         m = URL_RE.search(part)
-        info = og_info(m.group(0), cache) if m else None
+        info = og_info(m.group(0), cache, (it.get("product") or {}).get("item_url")) if m else None
         item_url = it.get("item_url") or (it.get("product") or {}).get("item_url")
         if not m and "（短縮URL）" in part and item_url:
             info = og_info(item_url, cache)  # リンクはまだだが、カードの見た目は先に見せる
