@@ -19,7 +19,7 @@ import json
 import re
 import sys
 import time
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import threads as T
@@ -437,6 +437,127 @@ def morning_shot(headless=True):
     return fresh, json.loads(note.read_text(encoding="utf-8"))["card"]
 
 
+DAY1 = "2026-11-27"  # 楽天ROOM の1日目
+DAY_GREETING = {"01-01": "あけましておめでとうございます🎍\n今年もよろしくお願いします🙏",
+                "2027-01-11": "成人の日ですね🎉\n新成人のみなさん、おめでとうございます"}
+# 締めは日がわり。その日の数字にかかわらず本当の事だけ（気持ちや体験は作らない）
+DAY_CLOSING = ["同じ頃に始めた方、\n今日もひとつずつ積み重ねましょう🤝",
+               "お仕事の方も、お休みの方も\n今日もひとつずつ、いきましょう🤝",
+               "同じ頃に始めた方は、\nどんな様子ですか☺️",
+               "見に来てくださった方、\nありがとうございます🙏"]
+
+
+def _signed(n):
+    return f"+{n}" if n > 0 else ("±0" if n == 0 else str(n))
+
+
+def day_text(today, rows, followers, prev_followers):
+    """7時の「◯日目」の文。クリックは「きのう◯回（前の日より±◯）」だけ（12/28 のぼるさん）。人数が取れない時はその行を書かない。"""
+    n = (today - date.fromisoformat(DAY1)).days + 1
+    by = {r["date"]: r for r in rows}
+    y, b = today - timedelta(days=1), today - timedelta(days=2)
+    if y.isoformat() not in by or b.isoformat() not in by:
+        raise RuntimeError("きのうのクリック数がまだ取れていません")
+    cy, cb = by[y.isoformat()]["clicks"], by[b.isoformat()]["clicks"]
+    sold = sum(r["sales"] for d, r in by.items() if d[:7] == y.isoformat()[:7] and d <= y.isoformat())
+    hello = DAY_GREETING.get(today.isoformat()) or DAY_GREETING.get(today.isoformat()[5:])
+    lines = [f"・クリック　きのう{cy}回（前の日より{_signed(cy - cb)}）🖱️",
+             f"・売れた件数　{sold}件（{y.month}月" + ("）" if sold else "はまだ）")]
+    if followers:
+        diff = f"（きのうの朝より{_signed(followers - prev_followers)}）" if prev_followers else ""
+        lines.append(f"・Threads　{followers}人{diff}🙌")
+    return "\n\n".join(([hello] if hello else []) + [
+        f"楽天ROOMを始めて{n}日目🔰\nきのうの様子を、そのまま残します📝", "\n".join(lines),
+        DAY_CLOSING[n % len(DAY_CLOSING)]])
+
+
+def day_posts(items, day):
+    return [it for it in items if (it.get("time") or it.get("for_date") or "")[:10] == day
+            and re.search(r"始めて\d+日目", (it.get("parts") or [""])[0])]
+
+
+def put_day_post(items, card, rows, followers, at):
+    """今日の「◯日目」を承認済みで入れる（7時の分は OK を待たない。12/26 のぼるさん）。足した物を返す。
+    もう出した・本人が取り消した日は作らない。"""
+    day = at.strftime("%Y-%m-%d")
+    mine = day_posts(items, day)
+    live = [it for it in mine if it["status"] in ("承認済み", "投稿済み", "失敗")]
+    if live:
+        for it in live:
+            if it["status"] == "承認済み" and not it.get("card"):  # スクショなしでは出さない
+                it["card"] = dict(card)
+                T.touch(it)
+        return live[0]
+    if any(it["status"] in ("取り消し", "見送り") for it in mine) or at.hour >= 12:
+        return None
+    prev = None
+    for it in day_posts(items, (at - timedelta(days=1)).strftime("%Y-%m-%d")):
+        m = re.search(r"・Threads　(\d+)人", it["parts"][0])
+        if m and it["status"] == "投稿済み":
+            prev = int(m.group(1))
+    text = day_text(at.date(), rows, followers, prev)
+    bad = T.check_rules([text])
+    if bad:
+        raise RuntimeError("決まりに合いません: " + " / ".join(bad))
+    n = re.search(r"始めて(\d+)日目", text).group(1)
+    ids, new_id, k = {it["id"] for it in items}, f"{at:%m%d}-D01", 1
+    while new_id in ids:
+        k += 1
+        new_id = f"{at:%m%d}-D{k:02d}"
+    seven = at.replace(hour=7, minute=0, second=0, microsecond=0)
+    it = {"id": new_id, "for_date": day, "slot": "07:00", "kind": T.TEXT_KIND, "status": "承認済み",
+          "made_at": at.isoformat(), "topic": "楽天ROOM", "title": f"文字だけ：毎朝の◯日目（{n}日目）",
+          "style": "文字だけ（毎朝の◯日目）", "parts": [text], "product": None, "problems": [], "link_needed": False,
+          "why": "7時の◯日目は確認なしで出す（12/26 のぼるさん確定）。数字とスクショはパソコンが今朝取った物",
+          "checked_on": day, "card": dict(card), "tries": 0, "time": max(at, seven).isoformat()}
+    T.touch(it)
+    items.append(it)
+    return it
+
+
+def threads_followers():
+    """今の Threads のフォロワー数。取れなければ None（その行を書かずに出す）。"""
+    try:
+        c = T.Client(T.read_token())
+        return _values(c.call("GET", f"{c.uid}/threads_insights", {"metric": "followers_count"}, c.token)).get("followers_count")
+    except Exception as e:
+        T.log(f"フォロワー数を取れませんでした: {str(e)[:100]}")
+        return None
+
+
+def morning(headless=True, tries=4, wait=10):
+    """毎朝6:30（だめなら6:45・7:20にもう一度）：スクショを撮り、それを付けた「◯日目」を7時の予約に入れる。
+    投稿の合図は NoborogThreadsKick が送る。2026-12-28、クラウドを止めるのでパソコンが受け持つ。"""
+    import threads_cloud
+    day = T.now().strftime("%Y-%m-%d")
+    items = threads_cloud.pull()
+    if any(it["status"] == "投稿済み" or (it["status"] == "承認済み" and it.get("card")) for it in day_posts(items, day)):
+        return 0
+    fresh, card = morning_shot(headless)
+    if not fresh:
+        T.log("⚠ 今朝のスクショが無いので、◯日目は予約に入れていません（文だけでは出さない）")
+        return 1
+    rows = json.loads(_p("rakuten_report.json").read_text(encoding="utf-8"))["summary"]["rows"]["data"]
+    followers = threads_followers()
+    for i in range(tries):  # 5分ごとの見張りと同じ時に動いて、ぶつかった時のため
+        try:
+            items = threads_cloud.pull()
+            it = put_day_post(items, card, rows, followers, T.now())
+            if not it:
+                T.log("今日の◯日目は、取り消してあるか昼を過ぎたので作りません")
+                return 0
+            T.save_queue(items)
+            threads_cloud.sync()
+            T.log(f"{it['id']}（◯日目・スクショつき）を予約に入れました: {it['time'][5:16]}")
+            return 0
+        except Exception as e:
+            err = str(e)[:200]
+            if i < tries - 1:
+                time.sleep(wait)
+    T.log(f"⚠ 今日の◯日目を予約に入れられませんでした: {err}")
+    return 1
+
+
 def login():
     """専用ブラウザを開く。本人が Threads と楽天アフィリエイトにログインして、閉じる。"""
     from playwright.sync_api import sync_playwright
@@ -605,7 +726,7 @@ def main(argv=None):
         sys.stdout = sys.stdout or sink
         sys.stderr = sys.stderr or sink
     ap = argparse.ArgumentParser(description="ノボログの成績集めと分析")
-    ap.add_argument("cmd", choices=["login", "own", "browser", "analyze", "all", "go", "clicks", "shot"])
+    ap.add_argument("cmd", choices=["login", "own", "browser", "analyze", "all", "go", "clicks", "shot", "morning"])
     ap.add_argument("--show", action="store_true", help="専用ブラウザを画面に出して動かす")
     args = ap.parse_args(argv)
     if args.cmd == "login":
@@ -617,6 +738,12 @@ def main(argv=None):
             T.log(f"楽天の数字を集められませんでした: {str(e)[:200]}")
             return 1
         return 0
+    if args.cmd == "morning":
+        try:
+            return morning(headless=not args.show)
+        except Exception as e:
+            T.log(f"⚠ 今日の◯日目を用意できませんでした: {str(e)[:200]}")
+            return 1
     if args.cmd == "shot":
         try:
             fresh, card = morning_shot(headless=not args.show)

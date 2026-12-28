@@ -180,9 +180,48 @@ class PlaceShotTest(unittest.TestCase):
             if len(calls) == 1:
                 raise RuntimeError("使用中")
         old, threads_cloud.push_file = threads_cloud.push_file, push
+        old_log, T.log = T.log, lambda m: None  # 本物の記録に書かない
         try:
             got = L.place_shot("a.png", wait=0)
         finally:
             threads_cloud.push_file = old
+            T.log = old_log
         self.assertEqual(got, f"noborog/shots/{T.now():%m%d}-D01.png")
         self.assertEqual(calls, [got, got])
+
+
+class DayPostTest(unittest.TestCase):
+    CARD = {"url": "https://example.com/a.png", "shot": True}
+
+    def rows(self, *clicks):
+        return [{"date": f"2026-12-{27 + i}", "clicks": c, "sales": 0} for i, c in enumerate(clicks)]
+
+    def at(self, h, m=0, day="2026-12-29"):
+        return T.parse_time(f"{day}T{h:02d}:{m:02d}")
+
+    def test_makes_seven_oclock_post(self):
+        items = [{"id": "1228-D02", "status": "投稿済み", "time": "2026-12-28T08:14:00+09:00",
+                  "parts": ["楽天ROOMを始めて32日目🔰\n・Threads　333人（きのうの朝より+2）🙌"]}]
+        it = L.put_day_post(items, self.CARD, self.rows(15, 8), 335, self.at(6, 32))
+        self.assertEqual((it["id"], it["status"], it["time"][:16]), ("1229-D01", "承認済み", "2026-12-29T07:00"))
+        text = it["parts"][0]
+        self.assertIn("始めて33日目", text)
+        self.assertIn("きのう8回（前の日より-7）", text)
+        self.assertIn("335人（きのうの朝より+2）", text)
+        self.assertFalse(T.needs_number_check(it, "2026-12-29"))
+        self.assertEqual(T.attachments(it), [{"type": "image", "url": self.CARD["url"]}])
+        self.assertIs(L.put_day_post(items, self.CARD, self.rows(15, 8), 335, self.at(6, 45)), it)  # 2回作らない
+        self.assertEqual(len(items), 2)
+
+    def test_cancelled_or_missing(self):
+        items = [{"id": "1229-D01", "status": "取り消し", "time": None, "for_date": "2026-12-29", "parts": ["始めて33日目"]}]
+        self.assertIsNone(L.put_day_post(items, self.CARD, self.rows(15, 8), 1, self.at(6, 32)))
+        with self.assertRaises(RuntimeError):  # きのうの数字が無い日に、作った数字で出さない
+            L.put_day_post([], self.CARD, self.rows(15), 1, self.at(6, 32))
+
+    def test_new_year(self):
+        rows = [{"date": "2026-12-30", "clicks": 1, "sales": 0}, {"date": "2026-12-31", "clicks": 1, "sales": 0}]
+        text = L.day_text(self.at(7, day="2027-01-01").date(), rows, None, None)
+        self.assertTrue(text.startswith("あけまして"))
+        self.assertIn("36日目", text)
+        self.assertNotIn("Threads", text)
