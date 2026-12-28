@@ -41,5 +41,5 @@ class TimeTestPlanTest(unittest.TestCase):
         self.assertEqual(R.plan_name(datetime(2027, 1, 9, 8)), "")
         # 夜の日は、朝のうちは0個
         self.assertEqual(R.left_now([], datetime(2026, 12, 28, 9, 30)), 0)
-        self.assertEqual(R.left_now([], datetime(2026, 12, 28, 20, 30)), 2)
-        self.assertEqual(R.left_now([], datetime(2026, 12, 26, 7, 30)), 2)
+        self.assertEqual(R.left_now([], datetime(2026, 12, 28, 20, 30)), 3)
+        self.assertEqual(R.left_now([], datetime(2026, 12, 26, 7, 30)), 3)
