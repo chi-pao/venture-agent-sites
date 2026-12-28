@@ -1,5 +1,6 @@
 import sys
 import unittest
+from unittest import mock
 from datetime import datetime
 from pathlib import Path
 
@@ -27,6 +28,17 @@ class ThreadsSameDayTest(unittest.TestCase):
             self.assertEqual(R.pick([a, b], [a, b], now)["no"], "M331")
         finally:
             R.threads_today = old
+
+
+class RateTest(unittest.TestCase):
+    def test_one_good_rate_item_a_day(self):
+        now = datetime(2027, 3, 3, 7, 10)
+        mk = lambda no, name, rate, why="": {"no": no, "name": name, "rate": rate, "why": why, "itemcode": no + ":1", "item_url": "https://item.rakuten.co.jp/" + no + "/1/"}
+        low, good, good2 = mk("M901", "時計", "3%"), mk("M902", "ラグ", "15%（画面）"), mk("M903", "カーテン", "20%")
+        with mock.patch.object(R, "threads_today", return_value=set()):
+            self.assertEqual(R.pick([low, good, good2], [low, good, good2], now)["no"], "M902")
+            done = mk("M902", "ラグ", "15%", "／ 03/03 7時 ROOM に掲載")
+            self.assertEqual(R.pick([low, good2], [low, done, good2], now)["no"], "M901")
 
 
 class StockTest(unittest.TestCase):

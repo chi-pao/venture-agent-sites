@@ -86,6 +86,15 @@ def kind(it):
     return next((k for k, words in KIND_WORDS if any(w in name for w in words)), name[:10])
 
 
+def rate(it):
+    """料率（%）。「未確認」「不明」は None。"""
+    m = re.search(r"(\d+(?:\.\d+)?)\s*[%％]", str(it.get("rate") or ""))
+    return float(m.group(1)) if m else None
+
+
+GOOD_RATE = 6  # 2026-12-28 の集計：クリックが付いた割合は 15%以上 51%・6〜14% 42%・5%以下 16%
+
+
 def pick(wait, items, now):
     """番号の小さい順。ただし、2週間以内に載せた物と種類が同じ物、今日・きのうと同じお店の物は後回し。"""
     near = {now.strftime("%m/%d"), (now - timedelta(days=1)).strftime("%m/%d")}
@@ -114,6 +123,14 @@ def pick(wait, items, now):
         return same[0]
     later = threads_today(now, later=True)  # Threads でこの先出す商品は、その日まで待つ（ほかに無ければ出す）
     rest = [i for i in order if norm(i.get("item_url", "")) not in later] or order
+    # 2026-12-28 の集計から：料率6%以上の物を毎日1個ずつ混ぜる（まとめて出すと、時間のためしの比べがかたよるため）
+    today_mark = now.strftime("%m/%d")
+    had = any((rate(i) or 0) >= GOOD_RATE and any(d == today_mark for d, _ in POSTED.findall(i.get("why", ""))) for i in items)
+    good = [i for i in rest if (rate(i) or 0) >= GOOD_RATE and ok(i)]
+    if good and not had:
+        return good[0]
+    if good:  # 今日の分はもう出したので、残りは次の日のために取っておく
+        rest = [i for i in rest if (rate(i) or 0) < GOOD_RATE] or rest
     return next((i for i in rest if ok(i)), rest[0])
 
 
