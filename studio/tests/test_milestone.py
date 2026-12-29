@@ -34,6 +34,9 @@ class MilestoneTest(unittest.TestCase):
         self.assertNotIn("checked_on", it)
         self.assertTrue(T.needs_number_check({**it, "parts": ["フォロワー335人"]}, "2026-12-29"))
 
+    def test_count_tpl_is_always_guarded(self):
+        self.assertTrue(T.needs_number_check(item(parts=["Threads 500人（今335人）"]), "2026-12-29"))
+
     def test_not_yet(self):
         self.assertEqual(M.fill([item()], AT - timedelta(hours=5), lambda: 1 / 0), [])
 
