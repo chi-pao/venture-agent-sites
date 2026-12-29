@@ -167,6 +167,21 @@ def sale_check(queue, rooms, now, days=3):
     return out
 
 
+ASK_GAP = timedelta(hours=2)
+
+
+def ask_gap(queue, now, days=8):
+    """フォローをお願いする投稿（あと◯人・ノボ坊の動画）のあと、2時間は次の投稿を出さない（2026-12-29 のぼるさん「21時までが早すぎない？」）。"""
+    import threads as T
+    items = sorted((T.parse_time(i["time"]), i["id"], bool(i.get("count_tpl") or i.get("ask_follow")))
+                   for i in queue if i.get("status") == "承認済み" and i.get("time"))
+    out = []
+    for (a, ida, ask), (b, idb, _) in zip(items, items[1:]):
+        if ask and now <= a <= now + timedelta(days=days) and b - a < ASK_GAP:
+            out.append(f"⚠ {a:%m/%d %H時} のフォローのお願い（{ida}）のすぐあとに {idb} があります。20時と21時を入れかえて、お願いを最後にしてください")
+    return out
+
+
 SALE_PAGES = {"お買い物マラソン": "https://event.rakuten.co.jp/campaign/point-up/marathon/",
               "スーパーSALE": "https://event.rakuten.co.jp/campaign/supersale/",
               "大感謝祭": "https://event.rakuten.co.jp/campaign/thanks/"}
@@ -200,7 +215,7 @@ def stock_once(now):
         return []
     q = json.loads((SYNC / "noborog" / "threads_queue.json").read_text(encoding="utf-8"))
     r = json.loads((SYNC / "room_candidates.json").read_text(encoding="utf-8"))
-    out = stock(q, r, now) + sale_check(q, r, now) + sale_news(now)
+    out = stock(q, r, now) + sale_check(q, r, now) + ask_gap(q, now) + sale_news(now)
     if out:
         TOLD.write_text(json.dumps({"day": day}), encoding="utf-8")
     return out
