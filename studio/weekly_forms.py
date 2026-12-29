@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """毎週月曜の見直し用（2026-12-29 のぼるさん「1週間の反省を生かして、不要な物は消すか変えて、今のリサーチに沿う形に直す。1週間単位でくり返す」）。
-py weekly_forms.py [日数=7]：①今週ほかの人の反応が多い形 ②自分の先週の形 ③予約の中で形が合っていない物、を出す。読むだけで何も変えない。"""
+py weekly_forms.py [日数=7]：①今週ほかの人の反応が多い形 ②自分の先週の形 ③型ごとの成績 ④予約の長さ、を出す。読むだけで何も変えない。"""
 import re
 import sys
 from datetime import datetime, timedelta
@@ -68,6 +68,26 @@ def to_fix(items):
     return out
 
 
+ENOUGH = 5  # この本数がそろうまで、型の良し悪しを決めない
+
+
+def patterns(items, until, since="2026-12-15"):
+    """型（pattern）ごとの今までの成績。良い順に (型, 本数, 表示, いいね＋返信, 短い文の表示, 長い文の表示, 予約の数)。祭りの投稿は入れない。"""
+    out = []
+    for k in sorted({it["pattern"] for it in items if it.get("pattern")}):
+        mine = [it for it in items if it.get("pattern") == k]
+        s = [it for it in mine if it.get("status") == "投稿済み" and since <= (it.get("posted_at") or "")[:10] <= until
+             and (it.get("metrics") or {}).get("views") and "インサイト祭り" not in it["parts"][0] and (it.get("posted_at") or "")[:10] not in FEST]
+        v = lambda x: median(it["metrics"]["views"] for it in x) if x else None
+        re_ = median((it["metrics"].get("likes") or 0) + (it["metrics"].get("replies") or 0) for it in s) if s else None
+        out.append((k, len(s), v(s), re_, v([it for it in s if len(it["parts"][0]) <= LONG]), v([it for it in s if len(it["parts"][0]) > LONG]),
+                    sum(it.get("status") == "承認済み" for it in mine)))
+    return sorted(out, key=lambda r: (-(r[3] or 0), -(r[2] or 0)))
+
+
+FEST = ("2026-12-19", "2026-12-25")  # 祭りの日。ほかの投稿まで見られるので、型の比べに入れない
+
+
 def main(days=7):
     now = T.now()
     since = (now - timedelta(days=days)).strftime("%Y-%m-%d")
@@ -86,8 +106,15 @@ def main(days=7):
     print(f"② 自分（48時間たった {len(mine)}本）")
     for n, c, l, r in table(mine):
         print(f"  {n}：{c}本　いいね{l:g}　返信{r:g}　表示{median(x['views'] for x in mine if dict(FORMS)[n](x['text'])):g}" + ("　（3本より少ないので決めない）" if c < 3 else ""))
+    print("③ 型ごとの成績（良い型は残す。悪い型だけ、1週間に2つまで新しい型に入れかえる）")
+    g = lambda x: "-" if x is None else f"{x:g}"
+    for k, n, v, r, short, long_, left in patterns(items, (now - timedelta(days=2)).strftime("%Y-%m-%d")):
+        print(f"  {k}：{n}本　いいね＋返信{g(r)}　表示{g(v)}（短い{g(short)}・長い{g(long_)}）　予約{left}本" + ("" if n >= ENOUGH else f"　※{ENOUGH}本まで決めない"))
+    none = [it["id"] for it in items if it.get("status") == "承認済み" and it.get("kind") == T.TEXT_KIND and not it.get("pattern")]
+    if none:
+        print("  ⚠ 型の印（pattern）がない予約：" + " ".join(none))
     fix = to_fix(items)
-    print(f"③ 予約の文字だけで、形が合っていない物 {len(fix)}本")
+    print(f"④ 参考：予約の文字だけで、長い物・仲間への言葉がない物 {len(fix)}本（全部を直す意味ではない）")
     for f in fix:
         print("  " + "｜".join(f))
 

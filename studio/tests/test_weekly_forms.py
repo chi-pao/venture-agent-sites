@@ -17,6 +17,11 @@ class WeeklyForms(unittest.TestCase):
         got = W.to_fix([it("長い", "つながりたい" + "あ" * 150), it("よい", "仲間とつながりたい"), it("言葉なし", "寒いですね"), it("候補", "寒い", status="候補")])
         self.assertEqual({g[0] for g in got}, {"長い", "言葉なし"})
 
+    def test_patterns(self):
+        it = lambda k, day, v, l: {"pattern": k, "status": "投稿済み", "posted_at": day + "T12:00", "parts": ["あ"], "metrics": {"views": v, "likes": l}}
+        got = W.patterns([it("A", "2026-12-20", 10, 1), it("B", "2026-12-20", 30, 5), it("B", "2026-12-25", 900, 90)], "2026-12-28")
+        self.assertEqual([(g[0], g[1], g[2]) for g in got], [("B", 1, 30), ("A", 1, 10)])
+
 
 if __name__ == "__main__":
     unittest.main()
