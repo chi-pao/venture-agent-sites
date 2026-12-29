@@ -13,6 +13,7 @@ import threads as T
 
 ROOM_URL = "https://room.rakuten.co.jp/room_3a9dcf0b5a/items"
 WINDOW = timedelta(minutes=95)
+SPLIT = "\n===\n"  # 文の中のこの行で、1本目と続き（2本目…）に分ける
 
 
 def room_followers():
@@ -53,11 +54,13 @@ def fill(items, at=None, read=None):
     done = []
     for it in todo:
         text = fill_text(it["count_tpl"], now)
-        if not text or T.check_rules([text]):
+        parts = text.split(SPLIT) if text else []
+        if not parts or T.check_rules(parts):
             it.pop("checked_on", None)
             T.log(f"⚠ {it['id']}：人数が読めないか、届いた時の文がないので、出さずに待ちます（{now}）")
         else:
-            it["parts"][0] = text
+            # 分ける印のある型は全部入れかえる。無い型は1本目だけ（2本目より後は今のまま）
+            it["parts"] = parts if SPLIT in it["count_tpl"]["text"] else parts + it["parts"][1:]
             it["checked_on"] = at.strftime("%Y-%m-%d")
             it["count_now"] = now
         T.touch(it)

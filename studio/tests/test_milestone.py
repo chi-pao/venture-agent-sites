@@ -37,6 +37,14 @@ class MilestoneTest(unittest.TestCase):
     def test_count_tpl_is_always_guarded(self):
         self.assertTrue(T.needs_number_check(item(parts=["Threads 500人（今335人）"]), "2026-12-29"))
 
+    def test_split_into_parts(self):
+        it = item()
+        it["count_tpl"] = {"text": "今{threads}人" + M.SPLIT + "あと{threads_left}人", "reached": "届いた" + M.SPLIT + "ありがとう",
+                           "goal": {"threads": 350}}
+        for n, want in ((338, ["今338人", "あと12人"]), (339, ["今339人", "あと11人"]), (351, ["届いた", "ありがとう"])):
+            M.fill([it], AT, lambda: {"threads": n})
+            self.assertEqual(it["parts"], want)
+
     def test_not_yet(self):
         self.assertEqual(M.fill([item()], AT - timedelta(hours=5), lambda: 1 / 0), [])
 
