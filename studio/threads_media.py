@@ -694,6 +694,8 @@ def upload(items, cfg, wait_checks=20, push=None, check=None):
             m = it.get(key)
             if m and m.get("local"):
                 want.append((it, key, T.DATA / m["local"]))
+        for m in it.get("comics") or []:  # まんが（1本目に付ける。何枚でも）
+            want.append((m, None, T.DATA / m["local"]))
     shots = shot_files()
     if not want and not shots:
         return []
@@ -707,14 +709,14 @@ def upload(items, cfg, wait_checks=20, push=None, check=None):
         ready = []
         for it, key, path in want:
             if not path.exists():  # 1つ無いだけで全部の公開が止まらないよう、その1つだけ飛ばす（2026-12-27）
-                old = (it.get(key) or {}).get("url") or ""
+                old = (it if key is None else it.get(key) or {}).get("url") or ""
                 try:  # もう公開してある物は、今ある物を取り直して残す（置き直すと、入れなかった物は消えるため）
                     if not old.startswith(HOST):
                         raise MediaError("公開もまだ")
                     with urllib.request.urlopen(urllib.request.Request(old, headers=UA), timeout=60) as r:
                         (stage / path.name).write_bytes(r.read())
                 except Exception:
-                    T.log(f"⚠ {it['id']} のファイルがないので、これだけ飛ばしました: {path.name}")
+                    T.log(f"⚠ {it.get('id', 'まんが')} のファイルがないので、これだけ飛ばしました: {path.name}")
                 continue
             shutil.copy(path, stage / path.name)
             ready.append((it, key, path))
@@ -724,7 +726,7 @@ def upload(items, cfg, wait_checks=20, push=None, check=None):
     for it, key, path in want:
         url = f"{HOST}/{path.name}"
         if (check or _check)(url, wait_checks):
-            it[key]["url"] = url
+            (it if key is None else it[key])["url"] = url
             done.append(url)
         else:
             raise MediaError(f"公開場所で開けません（まだ準備中かもしれません）: {url}")

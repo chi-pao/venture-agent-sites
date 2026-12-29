@@ -337,6 +337,17 @@ def attachments(it):
     return media[:20]
 
 
+def comics(it):
+    """1本目に付けるまんが（2026-12-29 のぼるさん「絵を使った投稿のパターン」）。文字だけの投稿にも付く。
+    商品の写真（attachments）は今までどおり media_index の本に付く。"""
+    out = []
+    for m in it.get("comics") or []:
+        if not m.get("url"):
+            raise ThreadsError(f"{it['id']} のまんがをまだ公開場所に置いていません")
+        out.append({"type": "image", "url": m["url"]})
+    return out
+
+
 def clean_topic(topic):
     """トピックタグの形を整える（# はいらない。「.」「&」は使えない。50文字まで）。"""
     tag = re.sub(r"[.&#＃]", "", str(topic or "")).strip()
@@ -347,10 +358,12 @@ def post_item(client, it):
     """1本目から順に出す。途中で失敗したら、次の回はその続きから出す。"""
     ids = it.setdefault("posted_ids", [])
     media = attachments(it)  # 写真・動画の準備ができていなければ、1本目も出さずに止める
+    manga = comics(it)
     for i in range(len(ids), len(it["parts"])):
         reply_to = ids[-1] if ids else it.get("reply_to")  # 返信は、相手の返信につなげる
         first = i == 0
-        cid = client.create(it["parts"][i], reply_to, media if i == media_index(it) else None,
+        pics = ((manga if first else []) + (media if i == media_index(it) else []))[:20]
+        cid = client.create(it["parts"][i], reply_to, pics if pics or i == media_index(it) else None,
                             it.get("topic") if first else None)
         ids.append(client.publish(cid))
     it["status"] = "投稿済み"
