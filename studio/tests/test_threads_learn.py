@@ -213,6 +213,16 @@ class DayPostTest(unittest.TestCase):
         self.assertIs(L.put_day_post(items, self.CARD, self.rows(15, 8), 335, self.at(6, 45)), it)  # 2回作らない
         self.assertEqual(len(items), 2)
 
+    def test_page_numbers_first(self):
+        """きのうの人数は公開ページの記録を優先し、いいねは時刻と文の合う投稿だけに入れる（2026-12-29）。"""
+        it = L.put_day_post([], self.CARD, self.rows(15, 8), 335, self.at(6, 32), 333)
+        self.assertIn("335人（きのうの朝より+2）", it["parts"][0])
+        items = [{"id": "a", "status": "投稿済み", "posted_at": "2026-12-28T18:01:10+09:00", "parts": ["大掃除で\n10年以上使ってない物が出てきた"],
+                  "metrics": {"likes": 0}}]
+        good = {"time": "2026-12-28T09:01:05.000Z", "text": "暮らし\n大掃除で\n10年以上使ってない物が出てきた", "likes": 3}
+        self.assertEqual(L.apply_page_likes(items, [dict(good, text="PR｜べつの文", likes=9), good]), 1)
+        self.assertEqual(items[0]["metrics"]["likes"], 3)
+
     def test_cancelled_or_missing(self):
         items = [{"id": "1229-D01", "status": "取り消し", "time": None, "for_date": "2026-12-29", "parts": ["始めて33日目"]}]
         self.assertIsNone(L.put_day_post(items, self.CARD, self.rows(15, 8), 1, self.at(6, 32)))

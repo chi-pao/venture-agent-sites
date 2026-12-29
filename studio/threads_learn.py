@@ -19,7 +19,7 @@ import json
 import re
 import sys
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import threads as T
@@ -135,6 +135,8 @@ def collect_own(client, items):
         links = sorted({u for p in it["parts"] for u in SHORT_RE.findall(p)})
         m = {k: sum(p.get(k, 0) for p in parts) for k in POST_METRICS.split(",")}
         m["views"] = parts[0].get("views", 0) if parts else 0  # 表示は1本目で見る
+        # API のいいねは0で返ることがある（2026-12-29）。公開ページで読んだ数を消さない
+        m["likes"] = max(m["likes"], (it.get("metrics") or {}).get("likes") or 0)
         # Threads の「返信」には、自分で続けた2本目（PR とリンク）も入る。ほかの人からの返信だけを数え直す
         try:
             if me is None:
@@ -476,7 +478,7 @@ def day_posts(items, day):
             and re.search(r"始めて\d+日目", (it.get("parts") or [""])[0])]
 
 
-def put_day_post(items, card, rows, followers, at):
+def put_day_post(items, card, rows, followers, at, prev=None):
     """今日の「◯日目」を承認済みで入れる（7時の分は OK を待たない。12/26 のぼるさん）。足した物を返す。
     もう出した・本人が取り消した日は作らない。"""
     day = at.strftime("%Y-%m-%d")
@@ -490,8 +492,7 @@ def put_day_post(items, card, rows, followers, at):
         return live[0]
     if any(it["status"] in ("取り消し", "見送り") for it in mine) or at.hour >= 12:
         return None
-    prev = None
-    for it in day_posts(items, (at - timedelta(days=1)).strftime("%Y-%m-%d")):
+    for it in day_posts(items, (at - timedelta(days=1)).strftime("%Y-%m-%d")) if prev is None else []:
         m = re.search(r"・Threads　(\d+)人", it["parts"][0])
         if m and it["status"] == "投稿済み":
             prev = int(m.group(1))
@@ -515,14 +516,69 @@ def put_day_post(items, card, rows, followers, at):
     return it
 
 
-def threads_followers():
-    """今の Threads のフォロワー数。取れなければ None（その行を書かずに出す）。"""
-    try:
-        c = T.Client(T.read_token())
-        return _values(c.call("GET", f"{c.uid}/threads_insights", {"metric": "followers_count"}, c.token)).get("followers_count")
-    except Exception as e:
-        T.log(f"フォロワー数を取れませんでした: {str(e)[:100]}")
-        return None
+PAGE_URL = "https://www.threads.com/@noborog.life"
+PAGE_FILE = "threads_page_followers.json"  # 公開ページで読んだ人数（日ごと。朝の数）
+
+
+def read_page(scrolls=0):
+    """自分の公開ページ（ログインなし）を開き、本人が見ているのと同じ数字を読む。{"followers": 人数, "posts": [...]} を返す。
+    2026-12-29：Threads の API は人数が2人少なく、いいねは全部0で返ってきたので、こちらを正とする。"""
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(channel="chrome", headless=True)
+        try:
+            page = b.new_page(locale="ja-JP", viewport={"width": 1100, "height": 1600})
+            page.goto(PAGE_URL, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_function("/フォロワー\\s*[\\d,]+\\s*人/.test(document.body.innerText)", timeout=30000)
+            m = re.search(r"フォロワー\s*([\d,]+)\s*人", page.inner_text("body"))
+            posts = {}
+            for i in range(scrolls + 1):
+                for x in page.evaluate(EXTRACT_JS):
+                    if x["link"] and x["user"] == "noborog.life":
+                        posts[x["link"]] = clean_post(x, "自分のページ")
+                if i < scrolls:
+                    page.mouse.wheel(0, 3000)
+                    page.wait_for_timeout(1500)
+            return {"followers": int(m.group(1).replace(",", "")), "posts": list(posts.values())}
+        finally:
+            b.close()
+
+
+def threads_followers(tries=3):
+    """今の Threads のフォロワー数（公開ページの数）。取れなければ None（その行を書かずに出す）。"""
+    for i in range(tries):
+        try:
+            n = read_page()["followers"]
+            log = load(PAGE_FILE, {})
+            log.setdefault(T.now().strftime("%Y-%m-%d"), n)
+            save(PAGE_FILE, log)
+            return n
+        except Exception as e:
+            err = str(e)[:100]
+            time.sleep(5)
+    T.log(f"⚠ フォロワー数を公開ページから取れませんでした: {err}")
+    return None
+
+
+def apply_page_likes(items, posts):
+    """公開ページのいいねを、出した時刻が同じ（2分以内）投稿の成績に入れる。入れた数を返す。"""
+    mine = [(datetime.fromisoformat(it["posted_at"]).timestamp(), it) for it in items
+            if it.get("status") == "投稿済み" and it.get("posted_at")]
+    n = 0
+    for p in posts:
+        if not p["time"]:
+            continue
+        at = datetime.fromisoformat(p["time"].replace("Z", "+00:00")).timestamp()
+        near = sorted((abs(t - at), k) for k, (t, _) in enumerate(mine) if abs(t - at) <= 120)
+        head = re.sub(r"\s", "", p["text"])
+        for _, k in near:
+            it = mine[k][1]
+            if re.sub(r"\s", "", it["parts"][0])[:12] in head:  # 続きの2本目（商品のリンク）は数えない
+                m = it.setdefault("metrics", {})
+                m["likes"] = max(m.get("likes") or 0, p["likes"])
+                n += 1
+                break
+    return n
 
 
 def morning(headless=True, tries=4, wait=10):
@@ -539,10 +595,11 @@ def morning(headless=True, tries=4, wait=10):
         return 1
     rows = json.loads(_p("rakuten_report.json").read_text(encoding="utf-8"))["summary"]["rows"]["data"]
     followers = threads_followers()
+    prev = load(PAGE_FILE, {}).get((T.now() - timedelta(days=1)).strftime("%Y-%m-%d"))  # 同じ公開ページの、きのうの朝の数
     for i in range(tries):  # 5分ごとの見張りと同じ時に動いて、ぶつかった時のため
         try:
             items = threads_cloud.pull()
-            it = put_day_post(items, card, rows, followers, T.now())
+            it = put_day_post(items, card, rows, followers, T.now(), prev)
             if not it:
                 T.log("今日の◯日目は、取り消してあるか昼を過ぎたので作りません")
                 return 0
@@ -773,6 +830,14 @@ def main(argv=None):
         items = T.load_queue()
         try:
             collect_own(T.Client(T.read_token()), items)
+            try:  # 人数といいねは、公開ページの数を正とする（2026-12-29）
+                seen = read_page(scrolls=12)
+                acct = load(OWN_FILE, {})
+                acct.setdefault("followers", {})[T.now().strftime("%Y-%m-%d")] = seen["followers"]
+                save(OWN_FILE, acct)
+                T.log(f"成績：公開ページから、フォロワー{seen['followers']}人と、いいね{apply_page_likes(items, seen['posts'])}件分を読みました")
+            except Exception as e:
+                T.log(f"⚠ 成績：公開ページの数字を読めませんでした: {str(e)[:150]}")
             got = {it["id"]: it["metrics"] for it in items if it.get("metrics")}
             fresh = T.load_queue()  # 集めている間に自動投稿が書いた分を消さないよう、読み直して数字だけ足す
             for it in fresh:
