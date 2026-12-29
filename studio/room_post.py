@@ -115,6 +115,10 @@ def pick(wait, items, now):
     except Exception:
         pass
     ok = lambda i: kind(i) not in kinds and (i.get("itemcode") or "-").split(":")[0] not in shops
+    # 2026-12-29：動画で案内する商品は、動画の日の朝までに載せる（候補に "first": "YYYY-MM-DD" を書く。その日から一番先）
+    head = [i for i in order if i.get("first") and i["first"] <= f"{now:%Y-%m-%d}"]
+    if head:
+        return head[0]
     # 2026-12-14 のぼるさん「それでお願い」：Threads でその商品を出す日は、ROOM でも同じ商品を一番先に載せる（種類・お店の決まりより先）
     # 2026-12-14「もしくはその前日にroomに載せて」：Threads の前の日から先に載せる（Threads を見た人が来た時に、もう ROOM にある）
     today = threads_today(now) | threads_today(now + timedelta(days=1))

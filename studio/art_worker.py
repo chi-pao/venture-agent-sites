@@ -222,8 +222,8 @@ def sync():
     threads_cloud.sync()
 
 
-def dispatch():
-    r = subprocess.run(["gh", "workflow", "run", "noborog-threads.yml", "-R", REPO, "-f", "practice=false"],
+def dispatch(workflow="noborog-threads.yml"):
+    r = subprocess.run(["gh", "workflow", "run", workflow, "-R", REPO, "-f", "practice=false"],
                        capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         raise RuntimeError((r.stderr or r.stdout).strip()[:200])
@@ -233,9 +233,36 @@ KICK_GAP = timedelta(minutes=10)
 KICK_MAX = 3
 
 
+SNS_POSTS = HERE.parent / "ops" / "sns" / "autopost" / "posts.json"
+
+
+def sns_kick(now=None):
+    """YouTube などの予約（ops/sns/autopost/posts.json）も、時間が来たらクラウドの投稿をすぐ動かす。
+    2026-12-29：GitHub の15分ごとの予定が8時間ほど空くため。二重には出ない（クラウドの記録が止める）。10分あけて2回まで。"""
+    now = now or datetime.now()
+    if not SNS_POSTS.exists():
+        return []
+    due = [p["id"] for p in json.loads(SNS_POSTS.read_text(encoding="utf-8")) if (p.get("approved") or "").strip()
+           and not p.get("stop") and now - EXPIRE < datetime.fromisoformat(p["at"]).replace(tzinfo=None) <= now]
+    st = load_state()
+    ks = st.setdefault("sns_kick", {})
+    go = [i for i in due if len(ks.get(i, [])) < 2 and (not ks.get(i) or now - datetime.fromisoformat(ks[i][-1]) >= KICK_GAP)]
+    if go:
+        dispatch("sns-autopost.yml")
+        for i in go:
+            ks.setdefault(i, []).append(now.isoformat(timespec="seconds"))
+            log(f"すぐ出す見張り：{i} の時間が来たので、SNS の投稿を動かしました（{len(ks[i])}回目）")
+        save_state(st)
+    return go
+
+
 def kick():
     """出す時間が来た（3時間以内）「承認済み」「失敗」があれば、クラウドの投稿をすぐ動かす。投稿はクラウドだけがする。"""
     now = datetime.now()
+    try:
+        sns_kick(now)
+    except Exception as e:  # SNS の合図が失敗しても、Threads は止めない
+        log(f"SNS の合図が失敗しました: {str(e)[:200]}")
     items = T.load_queue()
     due = [it for it in items if it["status"] in ("承認済み", "失敗") and when(it) and now - EXPIRE < when(it) <= now]
     if not due:
