@@ -299,6 +299,18 @@ def run(dry):
     fails = st.setdefault("fails", {})
     kicked = st.setdefault("kicked", {})
 
+    # 1.5 「あと◯人」の人数を、出す直前の本当の数にする
+    if not dry:
+        try:
+            import milestone
+            done = milestone.fill(items)
+            if done:
+                T.save_queue(items)
+                sync()
+                log(f"人数を今の数にしました：{', '.join(i['id'] for i in done)}")
+        except Exception as e:
+            log(f"人数の入れかえが止まりました: {str(e)[:200]}")
+
     # 2. 見張り
     late = [it for it in items if it["status"] in ("承認済み", "失敗") and when(it)
             and start - EXPIRE < when(it) <= start - LATE]
