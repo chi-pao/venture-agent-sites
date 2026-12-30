@@ -332,8 +332,11 @@ def run(dry):
             import milestone
             done = milestone.fill(items)
             if done:
-                T.save_queue(items)
-                sync()
+                if any((i.get("video") or {}).get("url", 1) is None for i in done):
+                    upload_and_sync(items)
+                else:
+                    T.save_queue(items)
+                    sync()
                 log(f"人数を今の数にしました：{', '.join(i['id'] for i in done)}")
         except Exception as e:
             log(f"人数の入れかえが止まりました: {str(e)[:200]}")

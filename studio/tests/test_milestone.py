@@ -45,6 +45,13 @@ class MilestoneTest(unittest.TestCase):
             M.fill([it], AT, lambda: {"threads": n})
             self.assertEqual(it["parts"], want)
 
+    def test_count_video(self):
+        it = item(count_video=True, count_now={"threads": 336})
+        M.fill([it], AT, lambda: {"threads": 338}, lambda i: 339)
+        self.assertEqual((it["parts"][0], it["count_now"]["threads"]), ("今339人、あと11人", 339))
+        M.fill([it], AT, lambda: {"threads": 340}, lambda i: 1 / 0)  # 作れない時は、前の動画の人数にそろえる
+        self.assertEqual(it["parts"][0], "今339人、あと11人")
+
     def test_not_yet(self):
         self.assertEqual(M.fill([item()], AT - timedelta(hours=5), lambda: 1 / 0), [])
 
