@@ -223,6 +223,12 @@ class DayPostTest(unittest.TestCase):
         self.assertEqual(L.apply_page_likes(items, [dict(good, text="PR｜べつの文", likes=9), good]), 1)
         self.assertEqual(items[0]["metrics"]["likes"], 3)
 
+    def test_room_followers_line(self):
+        day, rows = self.at(7).date(), self.rows(15, 8)
+        self.assertIn("・楽天ROOM　802人📦", L.day_text(day, rows, 441, 436, 802))  # 初日は増減なし
+        self.assertIn("・楽天ROOM　810人（きのうの朝より+8）📦", L.day_text(day, rows, 441, 436, 810, 802))
+        self.assertNotIn("人📦", L.day_text(day, rows, 441, 436))  # 取れない日は行ごと書かない
+
     def test_cancelled_or_missing(self):
         items = [{"id": "1229-D01", "status": "取り消し", "time": None, "for_date": "2026-12-29", "parts": ["始めて33日目"]}]
         self.assertIsNone(L.put_day_post(items, self.CARD, self.rows(15, 8), 1, self.at(6, 32)))

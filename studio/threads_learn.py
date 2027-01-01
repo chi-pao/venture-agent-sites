@@ -453,7 +453,7 @@ def _signed(n):
     return f"+{n}" if n > 0 else ("±0" if n == 0 else str(n))
 
 
-def day_text(today, rows, followers, prev_followers):
+def day_text(today, rows, followers, prev_followers, room=None, prev_room=None):
     """7時の「◯日目」の文。クリックは「きのう◯回（前の日より±◯）」だけ（12/28 のぼるさん）。人数が取れない時はその行を書かない。"""
     n = (today - date.fromisoformat(DAY1)).days + 1
     by = {r["date"]: r for r in rows}
@@ -468,6 +468,9 @@ def day_text(today, rows, followers, prev_followers):
     if followers:
         diff = f"（きのうの朝より{_signed(followers - prev_followers)}）" if prev_followers else ""
         lines.append(f"・Threads　{followers}人{diff}🙌")
+    if room:  # 2027-01-01 のぼるさん「明日から7時の投稿にROOMのフォロワーの数も入れて」
+        diff = f"（きのうの朝より{_signed(room - prev_room)}）" if prev_room else ""
+        lines.append(f"・楽天ROOM　{room}人{diff}📦")
     return "\n\n".join(([hello] if hello else []) + [
         f"楽天ROOMを始めて{n}日目🔰\nきのうの様子を、そのまま残します📝", "\n".join(lines),
         DAY_CLOSING[n % len(DAY_CLOSING)]])
@@ -478,7 +481,7 @@ def day_posts(items, day):
             and re.search(r"始めて\d+日目", (it.get("parts") or [""])[0])]
 
 
-def put_day_post(items, card, rows, followers, at, prev=None):
+def put_day_post(items, card, rows, followers, at, prev=None, room=None, prev_room=None):
     """今日の「◯日目」を承認済みで入れる（7時の分は OK を待たない。12/26 のぼるさん）。足した物を返す。
     もう出した・本人が取り消した日は作らない。"""
     day = at.strftime("%Y-%m-%d")
@@ -496,7 +499,7 @@ def put_day_post(items, card, rows, followers, at, prev=None):
         m = re.search(r"・Threads　(\d+)人", it["parts"][0])
         if m and it["status"] == "投稿済み":
             prev = int(m.group(1))
-    text = day_text(at.date(), rows, followers, prev)
+    text = day_text(at.date(), rows, followers, prev, room, prev_room)
     bad = T.check_rules([text])
     if bad:
         raise RuntimeError("決まりに合いません: " + " / ".join(bad))
@@ -560,6 +563,29 @@ def threads_followers(tries=3):
     return None
 
 
+ROOM_FILE = "room_page_followers.json"  # ROOM の公開ページで読んだ人数（日ごと。朝の数）
+
+
+def room_followers(tries=3):
+    """今の楽天ROOM のフォロワー数。取れなければ None（その行を書かずに出す）。"""
+    import milestone
+    err = "ページに人数がありません"
+    for i in range(tries):
+        try:
+            n = milestone.room_followers()
+            if n:
+                log = load(ROOM_FILE, {})
+                log.setdefault(T.now().strftime("%Y-%m-%d"), n)
+                save(ROOM_FILE, log)
+                return n
+        except Exception as e:
+            err = str(e)[:100]
+        if i < tries - 1:
+            time.sleep(5)
+    T.log(f"⚠ ROOM のフォロワー数を取れませんでした: {err}")
+    return None
+
+
 def apply_page_likes(items, posts):
     """公開ページのいいねを、出した時刻が同じ（2分以内）投稿の成績に入れる。入れた数を返す。"""
     mine = [(datetime.fromisoformat(it["posted_at"]).timestamp(), it) for it in items
@@ -595,11 +621,13 @@ def morning(headless=True, tries=4, wait=10):
         return 1
     rows = json.loads(_p("rakuten_report.json").read_text(encoding="utf-8"))["summary"]["rows"]["data"]
     followers = threads_followers()
-    prev = load(PAGE_FILE, {}).get((T.now() - timedelta(days=1)).strftime("%Y-%m-%d"))  # 同じ公開ページの、きのうの朝の数
+    room = room_followers()
+    yday = (T.now() - timedelta(days=1)).strftime("%Y-%m-%d")  # 同じ公開ページの、きのうの朝の数
+    prev, prev_room = load(PAGE_FILE, {}).get(yday), load(ROOM_FILE, {}).get(yday)
     for i in range(tries):  # 5分ごとの見張りと同じ時に動いて、ぶつかった時のため
         try:
             items = threads_cloud.pull()
-            it = put_day_post(items, card, rows, followers, T.now(), prev)
+            it = put_day_post(items, card, rows, followers, T.now(), prev, room, prev_room)
             if not it:
                 T.log("今日の◯日目は、取り消してあるか昼を過ぎたので作りません")
                 return 0
